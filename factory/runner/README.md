@@ -39,6 +39,11 @@ Når agenten siger DONE, kontrollerer runneren:
 
 Mangler STATUS-linjen, svarer agenten ikke med gyldig JSON, eller går der over 30 minutter → Stuck.
 
+## Én commit pr. kørsel
+Runneren samler agentens egne commits og det, den ikke nåede at committe, til **ét commit** med fabrikkens
+besked (`issue-N: titel` + agentens opsummering). Historikken bliver let at reviewe, og Claude Codes automatiske
+`Co-Authored-By`-linjer kommer ikke med.
+
 ## Rettigheder
 - Agenten startes med `--permission-mode acceptEdits` og en **positivliste** af værktøjer: læse/skrive filer,
   `npm test/build/ci`, `git status/diff/log/add/commit`. Alt andet afvises automatisk i headless-tilstand.
