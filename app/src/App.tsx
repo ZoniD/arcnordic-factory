@@ -6,6 +6,7 @@ export function App() {
       <p>Fiktiv demo. Alle data og regler er opdigtede og må ikke bruges fagligt.</p>
       {vaerktoejer.length === 0 ? <p>Ingen værktøjer endnu.</p> :
         <ul>{vaerktoejer.map((v) => <li key={v.id}><b>{v.navn}</b>: {v.beskrivelse}</li>)}</ul>}
+      <footer>Bygget af ARCnordic-fabrikken</footer>
     </main>
   );
 }
