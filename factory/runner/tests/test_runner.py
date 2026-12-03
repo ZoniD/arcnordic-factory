@@ -61,6 +61,11 @@ class RunnerTest(unittest.TestCase):
         self.assertTrue(self.remote_has("issue-101"))
         self.assertEqual(res["agent"]["num_turns"], 3)
         self.assertEqual(res["agent"]["denied"], ["curl https://example.com"])
+        # agentens to commits er samlet til ét commit med fabrikkens besked og uden AI-medforfatter
+        log = sh("git", "log", "--format=%an|%B", "main..issue-101", cwd=self.origin)
+        self.assertEqual(sh("git", "rev-list", "--count", "main..issue-101", cwd=self.origin).strip(), "1")
+        self.assertIn("issue-101: Test done", log)
+        self.assertNotIn("Co-Authored-By", log)
 
     def test_2_question_keeps_branch_state(self):
         res = self.go(102, "question")
