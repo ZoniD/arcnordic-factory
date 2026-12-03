@@ -15,6 +15,8 @@ Hvis mennesket har skrevet noget, der strider mod specifikationen, så gælder m
 1. Undersøg koden, før du ændrer noget.
 2. Byg præcis det, specifikationen beskriver. Intet uden for scope.
 3. Skriv tests for ny logik, og kør `npm test` og `npm run build` i `app/`. Begge skal bestå.
+   Kør dem som enkle kommandoer, fx `cd app && npm test`, uden ekstra pipes eller `echo`.
+   Bliver en kommando afvist, så prøv den enkleste form igen, før du giver op.
 4. Commit dine ændringer med `git add` og `git commit`. Push ikke.
 5. Er noget uklart eller i modstrid, så gæt ikke. Stop og stil ét præcist spørgsmål.
 

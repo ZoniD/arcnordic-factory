@@ -70,6 +70,13 @@ ALLOWED_TOOLS = [
     "Bash(git status:*)", "Bash(git diff:*)", "Bash(git log:*)", "Bash(git add:*)", "Bash(git commit:*)",
     "Bash(ls:*)", "Bash(cat:*)",
 ]
+# I containeren (advanced) er containeren selv sikkerhedsgrænsen: intet netværk ud over modellen og ingen
+# hemmeligheder. Derfor må agenten dér også bruge harmløse hjælpekommandoer. Uden dem afvises fx
+# `cd app && npm test 2>&1; echo $?` helt, fordi én del af kommandoen ikke er tilladt (set i issue #7).
+SANDBOX_EXTRA_TOOLS = [
+    "Bash(cd:*)", "Bash(echo:*)", "Bash(pwd)", "Bash(head:*)", "Bash(tail:*)", "Bash(grep:*)", "Bash(wc:*)",
+    "Bash(find:*)", "Bash(sort:*)", "Bash(npm run:*)", "Bash(npx:*)",
+]
 DISALLOWED_TOOLS = ["Bash(git push:*)", "Bash(gh:*)", "Bash(curl:*)", "Bash(rm -rf:*)", "WebFetch", "WebSearch"]
 
 # Labelen Flagged: agenten kan have fået testene til at bestå ved at ændre dem (eller CI/afhængigheder).
@@ -180,8 +187,9 @@ def sandbox_install() -> None:
 
 def agent_command(number: int) -> list[str]:
     # Prompten sendes på stdin (se run_agent), ikke som argument.
+    allowed = ALLOWED_TOOLS + (SANDBOX_EXTRA_TOOLS if AGENT_MODE == "docker" else [])
     args = ["-p", "--output-format", "json", "--permission-mode", "acceptEdits",
-            "--allowedTools", *ALLOWED_TOOLS, "--disallowedTools", *DISALLOWED_TOOLS]
+            "--allowedTools", *allowed, "--disallowedTools", *DISALLOWED_TOOLS]
     if AGENT_MODEL:
         args += ["--model", AGENT_MODEL]
     if AGENT_MODE == "docker":
@@ -285,21 +293,31 @@ def work(task: dict) -> None:
            "agent_mode": AGENT_MODE}
     try:
         res["base"] = prepare_branch(branch)
+        start_sha = git("rev-parse", "HEAD").stdout.strip()
         log(f"#{number}: agent startet på {branch} (fra {res['base']})")
         text, meta, timed_out = run_agent(number, prompt_file, agent_log)
         res["agent"] = {k: meta.get(k) for k in ("num_turns", "duration_ms", "total_cost_usd", "session_id", "is_error")} if meta else None
+        if meta:
+            # Afviste kommandoer: viser hvor rettighederne var for stramme (eller agenten forsøgte noget forbudt).
+            denials = meta.get("permission_denials") or []
+            res["agent"]["denied"] = [str((d.get("tool_input") or {}).get("command") or d.get("tool_name"))[:200] for d in denials]
+            (LOG_DIR / f"{branch}-{stamp}-meta.json").write_text(json.dumps(meta, ensure_ascii=False, indent=2), encoding="utf-8")
         (LOG_DIR / f"{branch}-{stamp}-result.md").write_text(text, encoding="utf-8")
-
-        # Commit det, agenten har lavet (også ved spørgsmål, så arbejdet ikke går tabt).
-        git("add", "-A")
-        if git("diff", "--cached", "--quiet", check=False).returncode != 0:
-            git("commit", "-m", f"issue-{number}: {task.get('title', '')}".strip()[:72])
-        files = changed_files()
-        res["changed_files"] = files
-        res["agent_text"] = text[-3000:]
 
         m = list(STATUS_RE.finditer(text))
         status, msg = (m[-1].group(1).upper(), m[-1].group(2).strip()) if m else (None, "")
+
+        # Saml alt fra denne kørsel (agentens egne commits + det, den ikke nåede at committe) til ÉT commit
+        # med fabrikkens egen besked. Historikken bliver én commit pr. kørsel, og agentens automatiske
+        # "Co-Authored-By"-linjer kommer ikke med. Det sker også ved spørgsmål, så arbejdet ikke går tabt.
+        git("reset", "--soft", start_sha)
+        git("add", "-A")
+        if git("diff", "--cached", "--quiet", check=False).returncode != 0:
+            title = f"issue-{number}: {task.get('title', '')}".strip()[:72]
+            git("commit", "-m", title, "-m", (msg or status or "delvist arbejde")[:1000])
+        files = changed_files()
+        res["changed_files"] = files
+        res["agent_text"] = text[-3000:]
 
         if timed_out:
             res.update(status="stuck", message=f"Agenten blev stoppet efter {TIMEOUT_S // 60} minutter.")
