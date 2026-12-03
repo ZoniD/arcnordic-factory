@@ -8,7 +8,8 @@ import assert from 'node:assert/strict';
 
 const dir = join(dirname(fileURLToPath(import.meta.url)), '..');
 const wf = (f) => JSON.parse(readFileSync(join(dir, f), 'utf8'));
-const W = { refine: wf('1-refine.json'), start: wf('2-start.json'), track: wf('3-track-prs.json'), results: wf('4-results.json') };
+const W = { refine: wf('1-refine.json'), start: wf('2-start.json'), track: wf('3-track-prs.json'),
+  results: wf('4-results.json'), review: wf('5-review.json') };
 
 /** Kører en Code-node. nodes: { 'Nodenavn': json } for $('Nodenavn'); json: $json; input: $input.all() */
 function run(workflow, nodeName, { nodes = {}, json = {}, input = [] } = {}) {
@@ -205,6 +206,49 @@ test('runneren nede eller ingen resultater: intet sker', () => {
 test('kun resultater uden PR går til "Åbn pull request"', () => {
   const out = run(W.results, "Kun nye PR'er", { input: [{ number: 1, pr: { head: 'issue-1' } }, { number: 2, pr: null }] });
   assert.deepEqual(out.map((o) => o.number), [1]);
+});
+
+console.log('Fabrik 5 – AI-review');
+const pr = (number, ref, sha) => ({ number, title: `PR ${number}`, head: { ref, sha } });
+test('reviewer fabrikkens PR med spec; ikke andre branches og ikke samme commit to gange', () => {
+  const out = run(W.review, 'Find PR til review', { nodes: {
+    "Hent åbne PR'er": data([pr(10, 'issue-4', 'abc'), pr(11, 'trin-4-basic-b', 'def'), pr(12, 'issue-5', 'ghi')]),
+    'Hent kommentarer': data([
+      comment(4, '<!-- factory:refine -->\n## Acceptkriterier\n- virker'), comment(4, 'Brug JSON'),
+      comment(12, '<!-- factory:review -->\nAI-review af commit `ghi`')]) } });
+  assert.equal(out.length, 1);
+  assert.equal(out[0].pr, 10);
+  assert.equal(out[0].issue, 4);
+  assert.match(out[0].spec, /Acceptkriterier/);
+  assert.deepEqual(out[0].svar, ['Brug JSON']);
+});
+test('ny push (nyt commit-id) giver en ny review', () => {
+  const out = run(W.review, 'Find PR til review', { nodes: {
+    "Hent åbne PR'er": data([pr(12, 'issue-5', 'nyt')]),
+    'Hent kommentarer': data([comment(12, '<!-- factory:review -->\ncommit `gammelt`')]) } });
+  assert.equal(out.length, 1);
+});
+test('stor diff afkortes og markeres', () => {
+  const [o] = run(W.review, 'Byg review-prompt', { nodes: { 'Find PR til review': { pr: 10, issue: 4, sha: 'abc', title: 't', spec: 's', svar: [] } },
+    json: { data: 'x'.repeat(40000) } });
+  assert.match(o.ollama.messages[1].content, /AFKORTET/);
+  assert.ok(o.ollama.messages[1].content.length < 32000);
+});
+test('review formateres; "anbefal merge" med et ikke-opfyldt kriterium bliver til "send tilbage"', () => {
+  const [o] = run(W.review, 'Formatér review', { nodes: { 'Byg review-prompt': { pr: 10, sha: 'abc' } },
+    json: { message: { content: JSON.stringify({ verdict: 'anbefal merge', summary: 'ok',
+      criteria: [{ criterion: 'a', status: 'opfyldt', evidence: 'x' }, { criterion: 'b', status: 'ikke opfyldt', evidence: 'y' }],
+      risks: ['ny afhængighed'] }) } } });
+  assert.match(o.comment, /<!-- factory:review -->/);
+  assert.match(o.comment, /commit `abc`/);
+  assert.match(o.comment, /🔴 send tilbage/);
+  assert.match(o.comment, /❌ ikke opfyldt \| b/);
+  assert.match(o.comment, /ny afhængighed/);
+});
+test('ugyldigt review-svar giver en ærlig besked', () => {
+  const [o] = run(W.review, 'Formatér review', { nodes: { 'Byg review-prompt': { pr: 10, sha: 'abc' } },
+    json: { message: { content: 'nope' } } });
+  assert.match(o.comment, /ikke et gyldigt svar/);
 });
 
 console.log(`\n${passed} tests bestået${process.exitCode ? ' – NOGLE FEJLEDE' : ''}`);
