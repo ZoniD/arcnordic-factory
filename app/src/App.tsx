@@ -1,4 +1,6 @@
 import { vaerktoejer } from "./tools";
+import { sager } from "./data/sager";
+import { Sagsoversigt } from "./components/Sagsoversigt";
 export function App() {
   return (
     <main style={{ fontFamily: "system-ui", maxWidth: 800, margin: "2rem auto", padding: "0 1rem" }}>
@@ -6,6 +8,8 @@ export function App() {
       <p>Fiktiv demo. Alle data og regler er opdigtede og må ikke bruges fagligt.</p>
       {vaerktoejer.length === 0 ? <p>Ingen værktøjer endnu.</p> :
         <ul>{vaerktoejer.map((v) => <li key={v.id}><b>{v.navn}</b>: {v.beskrivelse}</li>)}</ul>}
+      <h2>Sager</h2>
+      <Sagsoversigt sager={sager} />
       <footer>Bygget af ARCnordic-fabrikken</footer>
     </main>
   );
