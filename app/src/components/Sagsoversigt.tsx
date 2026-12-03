@@ -10,10 +10,11 @@ export function Sagsoversigt({ sager }: { sager: readonly Byggesag[] }) {
   const synlige = sorterSager(filtrerSager(sager, criteria));
   return (
     <div>
-      <div>
+      <div className="filtre">
         <label>
           Status{" "}
           <select
+            className="felt"
             aria-label="Status"
             value={criteria.status ?? ""}
             onChange={(e) => setCriteria({ ...criteria, status: e.target.value as FilterCriteria["status"] })}
@@ -25,6 +26,7 @@ export function Sagsoversigt({ sager }: { sager: readonly Byggesag[] }) {
         <label>
           Type{" "}
           <select
+            className="felt"
             aria-label="Type"
             value={criteria.type ?? ""}
             onChange={(e) => setCriteria({ ...criteria, type: e.target.value as FilterCriteria["type"] })}
@@ -36,6 +38,7 @@ export function Sagsoversigt({ sager }: { sager: readonly Byggesag[] }) {
         <label>
           Søg adresse{" "}
           <input
+            className="felt"
             type="search"
             aria-label="Søg adresse"
             value={criteria.soeg ?? ""}
@@ -46,36 +49,39 @@ export function Sagsoversigt({ sager }: { sager: readonly Byggesag[] }) {
       {synlige.length === 0 ? (
         <p>Ingen sager.</p>
       ) : (
-        <table>
-          <thead>
-            <tr><th>Id</th><th>Adresse</th><th>Type</th><th>Status</th><th>Deadline</th><th>Tjekliste</th></tr>
-          </thead>
-          <tbody>
-            {synlige.map((s) => (
-              <Fragment key={s.id}>
-                <tr>
-                  <td>{s.id}</td><td>{s.adresse}</td><td>{s.type}</td><td>{s.status}</td>
-                  <td>{formaterDeadline(s.deadline)}</td>
-                  <td>
-                    <button
-                      type="button"
-                      aria-expanded={aabne.has(s.id)}
-                      aria-controls={`tjekliste-${s.id}`}
-                      onClick={() => setAabne(togglePunkt(aabne, s.id))}
-                    >
-                      Tjekliste
-                    </button>
-                  </td>
-                </tr>
-                {aabne.has(s.id) && (
-                  <tr id={`tjekliste-${s.id}`}>
-                    <td colSpan={6}><Tjekliste sagId={s.id} /></td>
+        <div className="tabel-wrapper">
+          <table className="tabel">
+            <thead>
+              <tr><th>Id</th><th>Adresse</th><th>Type</th><th>Status</th><th>Deadline</th><th>Tjekliste</th></tr>
+            </thead>
+            <tbody>
+              {synlige.map((s) => (
+                <Fragment key={s.id}>
+                  <tr>
+                    <td>{s.id}</td><td>{s.adresse}</td><td>{s.type}</td><td>{s.status}</td>
+                    <td>{formaterDeadline(s.deadline)}</td>
+                    <td>
+                      <button
+                        className="knap"
+                        type="button"
+                        aria-expanded={aabne.has(s.id)}
+                        aria-controls={`tjekliste-${s.id}`}
+                        onClick={() => setAabne(togglePunkt(aabne, s.id))}
+                      >
+                        Tjekliste
+                      </button>
+                    </td>
                   </tr>
-                )}
-              </Fragment>
-            ))}
-          </tbody>
-        </table>
+                  {aabne.has(s.id) && (
+                    <tr id={`tjekliste-${s.id}`}>
+                      <td colSpan={6}><Tjekliste sagId={s.id} /></td>
+                    </tr>
+                  )}
+                </Fragment>
+              ))}
+            </tbody>
+          </table>
+        </div>
       )}
     </div>
   );

@@ -4,7 +4,7 @@ import { TJEKLISTE_PUNKTER, togglePunkt } from "../data/tjekliste";
 export function Tjekliste({ sagId }: { sagId: string }) {
   const [afkrydsede, setAfkrydsede] = useState<ReadonlySet<string>>(new Set());
   return (
-    <ul aria-label={`Tjekliste for sag ${sagId}`} style={{ listStyle: "none", margin: 0, padding: 0 }}>
+    <ul aria-label={`Tjekliste for sag ${sagId}`} className="tjekliste">
       {TJEKLISTE_PUNKTER.map((p) => (
         <li key={p}>
           <label>

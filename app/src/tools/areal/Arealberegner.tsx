@@ -22,19 +22,19 @@ export function Arealberegner() {
   };
 
   return (
-    <section>
+    <section className="kort">
       <h2>Arealberegner</h2>
       {rum.map((r, i) => (
-        <div key={i}>
-          <input aria-label="Navn" placeholder="Navn" value={r.navn} onChange={(e) => opdater(i, "navn", e.target.value)} />{" "}
-          <input aria-label="Længde (m)" placeholder="Længde (m)" value={r.laengde} onChange={(e) => opdater(i, "laengde", e.target.value)} />{" "}
-          <input aria-label="Bredde (m)" placeholder="Bredde (m)" value={r.bredde} onChange={(e) => opdater(i, "bredde", e.target.value)} />{" "}
-          <button type="button" onClick={() => setRum(rum.filter((_, j) => j !== i))}>Fjern</button>
+        <div className="rum" key={i}>
+          <input className="felt" aria-label="Navn" placeholder="Navn" value={r.navn} onChange={(e) => opdater(i, "navn", e.target.value)} />{" "}
+          <input className="felt" aria-label="Længde (m)" placeholder="Længde (m)" value={r.laengde} onChange={(e) => opdater(i, "laengde", e.target.value)} />{" "}
+          <input className="felt" aria-label="Bredde (m)" placeholder="Bredde (m)" value={r.bredde} onChange={(e) => opdater(i, "bredde", e.target.value)} />{" "}
+          <button className="knap" type="button" onClick={() => setRum(rum.filter((_, j) => j !== i))}>Fjern</button>
         </div>
       ))}
-      <button type="button" onClick={() => setRum([...rum, tomtRum()])}>Tilføj rum</button>{" "}
-      <button type="button" onClick={beregn}>Beregn</button>
-      {fejl && <p role="alert">{fejl}</p>}
+      <button className="knap" type="button" onClick={() => setRum([...rum, tomtRum()])}>Tilføj rum</button>{" "}
+      <button className="knap" type="button" onClick={beregn}>Beregn</button>
+      {fejl && <p className="fejl" role="alert">{fejl}</p>}
       {resultat && (
         <ul>
           {resultat.rum.map((r, i) => <li key={i}>{r.navn}: {formaterAreal(r.areal)}</li>)}
