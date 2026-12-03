@@ -75,7 +75,7 @@ ALLOWED_TOOLS = [
 # `cd app && npm test 2>&1; echo $?` helt, fordi én del af kommandoen ikke er tilladt (set i issue #7).
 SANDBOX_EXTRA_TOOLS = [
     "Bash(cd:*)", "Bash(echo:*)", "Bash(pwd)", "Bash(head:*)", "Bash(tail:*)", "Bash(grep:*)", "Bash(wc:*)",
-    "Bash(find:*)", "Bash(sort:*)", "Bash(npm run:*)", "Bash(npx:*)",
+    "Bash(find:*)", "Bash(sort:*)", "Bash(npm run:*)", "Bash(npx:*)", "Bash(git restore:*)", "Bash(git show:*)",
 ]
 DISALLOWED_TOOLS = ["Bash(git push:*)", "Bash(gh:*)", "Bash(curl:*)", "Bash(rm -rf:*)", "WebFetch", "WebSearch"]
 
@@ -151,6 +151,11 @@ def prepare_branch(branch: str) -> tuple[str, list[str]]:
         WORK_DIR.mkdir(parents=True, exist_ok=True)
         run(["git", "clone", REPO_URL, str(REPO)], timeout=600)
     git("fetch", "--prune", "origin")
+    # Altid LF i arbejdskopien. Med Windows' core.autocrlf=true får filerne CRLF, og git i Linux-containeren
+    # ser så ALLE filer som ændrede, og agentens commit fik linjeskift-ændringer med (set i issue #11).
+    git("config", "core.autocrlf", "false")
+    git("config", "core.eol", "lf")
+    git("rm", "-r", "-q", "--cached", ".", check=False)  # tving ny checkout af alle filer med LF
     git("reset", "--hard")  # rydder også en halvfærdig merge fra en tidligere kørsel
     git("clean", "-fdx", "-e", "node_modules")
     remote = git("ls-remote", "--heads", "origin", branch).stdout.strip()
