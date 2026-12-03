@@ -1,9 +1,12 @@
-import { useState } from "react";
+import { Fragment, useState } from "react";
+import { Tjekliste } from "./Tjekliste";
+import { togglePunkt } from "../data/tjekliste";
 import { SAGSTYPER, STATUSSER, type Byggesag } from "../data/sager";
 import { filtrerSager, formaterDeadline, sorterSager, type FilterCriteria } from "../sagsoversigt";
 
 export function Sagsoversigt({ sager }: { sager: readonly Byggesag[] }) {
   const [criteria, setCriteria] = useState<FilterCriteria>({ status: "", type: "", soeg: "" });
+  const [aabne, setAabne] = useState<ReadonlySet<string>>(new Set());
   const synlige = sorterSager(filtrerSager(sager, criteria));
   return (
     <div>
@@ -45,14 +48,31 @@ export function Sagsoversigt({ sager }: { sager: readonly Byggesag[] }) {
       ) : (
         <table>
           <thead>
-            <tr><th>Id</th><th>Adresse</th><th>Type</th><th>Status</th><th>Deadline</th></tr>
+            <tr><th>Id</th><th>Adresse</th><th>Type</th><th>Status</th><th>Deadline</th><th>Tjekliste</th></tr>
           </thead>
           <tbody>
             {synlige.map((s) => (
-              <tr key={s.id}>
-                <td>{s.id}</td><td>{s.adresse}</td><td>{s.type}</td><td>{s.status}</td>
-                <td>{formaterDeadline(s.deadline)}</td>
-              </tr>
+              <Fragment key={s.id}>
+                <tr>
+                  <td>{s.id}</td><td>{s.adresse}</td><td>{s.type}</td><td>{s.status}</td>
+                  <td>{formaterDeadline(s.deadline)}</td>
+                  <td>
+                    <button
+                      type="button"
+                      aria-expanded={aabne.has(s.id)}
+                      aria-controls={`tjekliste-${s.id}`}
+                      onClick={() => setAabne(togglePunkt(aabne, s.id))}
+                    >
+                      Tjekliste
+                    </button>
+                  </td>
+                </tr>
+                {aabne.has(s.id) && (
+                  <tr id={`tjekliste-${s.id}`}>
+                    <td colSpan={6}><Tjekliste sagId={s.id} /></td>
+                  </tr>
+                )}
+              </Fragment>
             ))}
           </tbody>
         </table>
