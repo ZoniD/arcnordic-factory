@@ -7,6 +7,24 @@ export function sorterSager(sager: readonly Byggesag[]): Byggesag[] {
   );
 }
 
+export interface FilterCriteria {
+  status?: string;
+  type?: string;
+  soeg?: string;
+}
+
+/** Returnerer sager, der matcher alle angivne kriterier. Tomme/udefinerede kriterier ignoreres. Muterer ikke input. */
+export function filtrerSager(sager: Byggesag[], criteria: FilterCriteria): Byggesag[] {
+  const { status, type, soeg } = criteria;
+  const noegle = soeg ? soeg.toLowerCase() : "";
+  return sager.filter(
+    (s) =>
+      (!status || s.status === status) &&
+      (!type || s.type === type) &&
+      (!noegle || s.adresse.toLowerCase().includes(noegle)),
+  );
+}
+
 /** Formaterer ISO-dato (YYYY-MM-DD) som dd.mm.åååå. */
 export function formaterDeadline(iso: string): string {
   const [aar, md, dag] = iso.split("-");
