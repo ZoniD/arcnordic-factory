@@ -33,7 +33,9 @@ if mode == "done":
     (app / "src/tools/fake.test.ts").write_text(
         'import { it, expect } from "vitest";\nimport { svar } from "./fake";\nit("svar", () => expect(svar).toBe(42));\n',
         encoding="utf-8")
-    commit("fake: tilføj svar")
+    commit("fake: tilføj svar\n\nCo-Authored-By: Claude <noreply@anthropic.com>")
+    (app / "src/tools/fake2.ts").write_text("export const mere = 1;\n", encoding="utf-8")
+    commit("fake: endnu et commit")
     text = "Jeg tilføjede fake.ts med en test.\nSTATUS: DONE - fake.ts med test"
 elif mode == "question":
     text = "Jeg mangler en oplysning.\nSTATUS: QUESTION - Hvilket datoformat skal deadline have?"
@@ -55,6 +57,7 @@ elif mode == "nostatus":
 elif mode == "sleep":
     time.sleep(30)
 
+denials = [{"tool_name": "Bash", "tool_input": {"command": "curl https://example.com"}}] if mode == "done" else []
 print(json.dumps({"type": "result", "subtype": "success", "is_error": False, "result": text,
                   "num_turns": 3, "duration_ms": 1000, "total_cost_usd": 0.01, "session_id": "fake",
-                  "prompt_len": len(prompt)}))
+                  "permission_denials": denials, "prompt_len": len(prompt)}))

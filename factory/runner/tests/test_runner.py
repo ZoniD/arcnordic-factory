@@ -31,7 +31,8 @@ class RunnerTest(unittest.TestCase):
         sh("git", "push", "-q", str(cls.origin), "HEAD:refs/heads/main", cwd=ROOT)
         sh("git", "symbolic-ref", "HEAD", "refs/heads/main", cwd=cls.origin)
         os.environ.update(REPO_URL=str(cls.origin), WORK_DIR=str(cls.tmp / "work"),
-                          AGENT_BIN=str(HERE / "fake_agent.py"), AGENT_TIMEOUT_MIN="1", RUNNER_SECRET="")
+                          AGENT_BIN=str(HERE / "fake_agent.py"), AGENT_TIMEOUT_MIN="1", RUNNER_SECRET="",
+                          AGENT_MODE="host")  # altid falsk agent på værten, uanset factory/runner/.env
         sys.path.insert(0, str(ROOT / "factory/runner"))
         cls.r = importlib.import_module("runner")
         cls.r.TIMEOUT_S = 10
@@ -59,6 +60,12 @@ class RunnerTest(unittest.TestCase):
         self.assertIn("app/src/tools/fake.ts", res["changed_files"])
         self.assertTrue(self.remote_has("issue-101"))
         self.assertEqual(res["agent"]["num_turns"], 3)
+        self.assertEqual(res["agent"]["denied"], ["curl https://example.com"])
+        # agentens to commits er samlet til ét commit med fabrikkens besked og uden AI-medforfatter
+        log = sh("git", "log", "--format=%an|%B", "main..issue-101", cwd=self.origin)
+        self.assertEqual(sh("git", "rev-list", "--count", "main..issue-101", cwd=self.origin).strip(), "1")
+        self.assertIn("issue-101: Test done", log)
+        self.assertNotIn("Co-Authored-By", log)
 
     def test_2_question_keeps_branch_state(self):
         res = self.go(102, "question")
