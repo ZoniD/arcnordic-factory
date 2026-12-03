@@ -20,7 +20,7 @@ REPO = "ZoniD/arcnordic-factory"
 ROOT = Path(__file__).resolve().parents[1]
 GH = shutil.which("gh") or r"C:\Program Files\GitHub CLI\gh.exe"
 MARK = re.compile(r"<!-- factory:([a-z-]+) -->")
-METRIK = re.compile(r"⏱️ (\d+) min · (\S+) skridt(?: · \$([\d.]+))?")
+METRIK = re.compile(r"⏱️ (\d+) min · (\S+) skridt(?: · \$([\d.]+) \(API-pris\))?(?: · (\d+) afvist)?")
 FACTORY_LABELS = {"Ideas", "Refining", "Ready for approval", "Approved", "Building", "Waiting for you",
                   "Stuck", "Your QA", "Done"}
 
@@ -66,13 +66,14 @@ def main() -> None:
         if reviews:
             m = re.search(r"\*\*Vurdering:\*\* \S+ ([a-zæøå ]+)", reviews[-1]["body"])
             verdict = m.group(1).strip() if m else None
-        agent_min, turns, cost = 0, 0, 0.0
+        agent_min, turns, cost, denied = 0, 0, 0.0, 0
         for c in cs:
             m = METRIK.search(c["body"] or "")
             if m:
                 agent_min += int(m.group(1))
                 turns += int(m.group(2)) if m.group(2).isdigit() else 0
                 cost += float(m.group(3) or 0)
+                denied += int(m.group(4) or 0)
         first_start = next((ts(c["created_at"]) for c in cs if "<!-- factory:start -->" in c["body"]), None)
         first_result = next((ts(c["created_at"]) for c in cs if re.search(r"<!-- factory:(done|question|stuck) -->", c["body"])), None)
         starts = kinds.count("start")
@@ -84,7 +85,7 @@ def main() -> None:
             "dine_svar": sum(1 for c in cs if not MARK.search(c["body"] or "") and c["user"]["login"] == REPO.split("/")[0]),
             "kørsler": starts, "spørgsmål": kinds.count("question"), "stuck": kinds.count("stuck"),
             "flagged": "Flagged" in labels, "første_gang": merged and starts == 1,
-            "agent_min": agent_min, "skridt": turns, "api_pris": round(cost, 2),
+            "agent_min": agent_min, "skridt": turns, "api_pris": round(cost, 2), "afviste_kmd": denied,
             "til_resultat_min": minutes(first_start, first_result),
             "idé_til_done_t": round((ts(i["closed_at"]) - ts(i["created_at"])).total_seconds() / 3600, 1) if i["closed_at"] else None,
             "ai_review": verdict, "test": i["title"].lower().startswith("[test"),
@@ -107,7 +108,7 @@ def main() -> None:
         "API-pris i alt (USD, kun til sammenligning)": round(sum(r["api_pris"] for r in real), 2),
     }
     cols = ["nr", "titel", "status", "refine", "refine_fejl", "dine_svar", "kørsler", "spørgsmål", "stuck", "flagged",
-            "første_gang", "agent_min", "skridt", "api_pris", "til_resultat_min", "idé_til_done_t", "ai_review"]
+            "første_gang", "agent_min", "skridt", "api_pris", "afviste_kmd", "til_resultat_min", "idé_til_done_t", "ai_review"]
     fmt = lambda v: "✓" if v is True else ("" if v in (False, None) else str(v))
     lines = [f"# Fabrikkens metrics", f"_Genereret {datetime.now():%Y-%m-%d %H:%M} med `python factory/metrics.py`._", "",
              "## Opsummering", "", "| Måling | Værdi |", "|---|---|",

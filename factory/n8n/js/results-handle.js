@@ -10,8 +10,12 @@ for (const r of results) {
   const n = r.number;
   const pr = prs.find((p) => p.head.ref === r.branch);
   const a = r.agent || {};
-  const metrik = `<sub>⏱️ ${Math.max(1, Math.round((r.duration_s || 0) / 60))} min · ${a.num_turns ?? '?'} skridt` +
-    (typeof a.total_cost_usd === 'number' ? ` · $${a.total_cost_usd.toFixed(2)} (API-pris)` : '') + '</sub>';
+  const denied = Array.isArray(a.denied) ? a.denied : [];
+  const metrik = (denied.length ? `<details><summary>🚫 ${denied.length} afviste kommandoer</summary>\n\n` +
+    denied.map((d) => '- `' + String(d).replace(/`/g, "'") + '`').join('\n') + '\n\n</details>\n\n' : '') +
+    `<sub>⏱️ ${Math.max(1, Math.round((r.duration_s || 0) / 60))} min · ${a.num_turns ?? '?'} skridt` +
+    (typeof a.total_cost_usd === 'number' ? ` · $${a.total_cost_usd.toFixed(2)} (API-pris)` : '') +
+    ` · ${denied.length} afvist · ${r.agent_mode === 'docker' ? 'container' : 'vært'}</sub>`;
   if (r.status === 'done') {
     const flags = r.flagged || [];
     const t = r.tests || {};
