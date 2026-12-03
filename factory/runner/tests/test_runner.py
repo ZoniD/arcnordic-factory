@@ -105,6 +105,36 @@ class RunnerTest(unittest.TestCase):
         self.assertEqual(res["base"], "origin/issue-101")
         self.assertEqual(res["status"], "done")  # ændringerne fra første kørsel tæller stadig
 
+    def push_change(self, branch, path, text, base="main"):
+        """Laver et commit direkte i "GitHub" (det bare repo) via en midlertidig klon."""
+        clone = Path(tempfile.mkdtemp(dir=self.tmp))
+        sh("git", "clone", "-q", "--branch", base, str(self.origin), str(clone))
+        sh("git", "checkout", "-q", "-B", branch, cwd=clone)
+        (clone / path).parent.mkdir(parents=True, exist_ok=True)
+        (clone / path).write_text(text, encoding="utf-8")
+        sh("git", "add", "-A", cwd=clone)
+        sh("git", "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", f"{branch}: {path}", cwd=clone)
+        sh("git", "push", "-q", "origin", f"HEAD:refs/heads/{branch}", cwd=clone)
+
+    def test_95_resume_merges_main_and_agent_resolves_conflict(self):
+        self.push_change("issue-110", "app/konflikt.txt", "linje fra opgaven\n")
+        self.push_change("main", "app/konflikt.txt", "linje fra main\n")
+        res = self.go(110, "resolve")
+        self.assertEqual(res["conflicts"], ["app/konflikt.txt"])
+        self.assertEqual(res["status"], "done", res.get("message"))
+        content = sh("git", "show", "issue-110:app/konflikt.txt", cwd=self.origin)
+        self.assertIn("linje fra opgaven", content)
+        self.assertIn("linje fra main", content)
+        parents = sh("git", "log", "-1", "--format=%P", "issue-110", cwd=self.origin).split()
+        self.assertEqual(len(parents), 2)  # et rigtigt merge-commit, så PR'en ikke længere har konflikt
+
+    def test_96_leftover_conflict_markers_are_stuck(self):
+        self.push_change("issue-111", "app/konflikt2.txt", "opgave\n")
+        self.push_change("main", "app/konflikt2.txt", "main\n")
+        res = self.go(111, "leaveconflict")
+        self.assertEqual(res["status"], "stuck")
+        self.assertIn("konfliktmarkører", res["message"])
+
     def test_ack(self):
         self.r.save_result({"number": 999, "status": "done"})
         self.assertTrue(self.r.ack_result("999"))

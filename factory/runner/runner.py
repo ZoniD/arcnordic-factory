@@ -140,21 +140,46 @@ def kill_tree(proc: subprocess.Popen) -> None:
         os.killpg(proc.pid, signal.SIGKILL)
 
 
-def prepare_branch(branch: str) -> str:
+def prepare_branch(branch: str) -> tuple[str, list[str]]:
     """Frisk kopi af repoet på branchen. Findes branchen på GitHub (opgaven er sendt tilbage
-    eller agenten havde et spørgsmål), fortsættes der på den. Ellers startes fra main."""
+    eller agenten havde et spørgsmål), fortsættes der på den. Ellers startes fra main.
+
+    Ved genoptagelse merges den nyeste main ind først, så agenten arbejder oven på det, der er merget
+    siden. Giver det konflikter, efterlades de i arbejdsmappen, og agenten får besked om at løse dem.
+    Returnerer (base, filer med konflikt)."""
     if not (REPO / ".git").exists():
         WORK_DIR.mkdir(parents=True, exist_ok=True)
         run(["git", "clone", REPO_URL, str(REPO)], timeout=600)
     git("fetch", "--prune", "origin")
-    git("reset", "--hard")
+    git("reset", "--hard")  # rydder også en halvfærdig merge fra en tidligere kørsel
     git("clean", "-fdx", "-e", "node_modules")
     remote = git("ls-remote", "--heads", "origin", branch).stdout.strip()
     base = f"origin/{branch}" if remote else "origin/main"
     git("checkout", "-B", branch, base)
     git("config", "user.name", "arcnordic-factory runner")
     git("config", "user.email", "runner@arcnordic-factory.invalid")
-    return base
+    conflicts: list[str] = []
+    if remote:
+        merged = git("merge", "--no-edit", "-m", f"Merge main ind i {branch}", "origin/main", check=False)
+        if merged.returncode != 0:
+            conflicts = [f for f in git("diff", "--name-only", "--diff-filter=U").stdout.splitlines() if f.strip()]
+            if not conflicts:
+                raise RuntimeError(f"merge af main fejlede: {(merged.stderr or merged.stdout)[-500:]}")
+    return base, conflicts
+
+
+def merging() -> bool:
+    return (REPO / ".git" / "MERGE_HEAD").exists()
+
+
+def conflict_markers(files: list[str]) -> list[str]:
+    """Filer, der stadig indeholder konfliktmarkører, efter at agenten er færdig."""
+    bad = []
+    for f in files:
+        p = REPO / f
+        if p.is_file() and re.search(r"^(<<<<<<<|>>>>>>>) ", p.read_text(encoding="utf-8", errors="replace"), re.M):
+            bad.append(f)
+    return bad
 
 
 def claude_bin() -> str:
@@ -292,9 +317,16 @@ def work(task: dict) -> None:
     res = {"number": number, "branch": branch, "title": task.get("title", ""), "started_at": now(),
            "agent_mode": AGENT_MODE}
     try:
-        res["base"] = prepare_branch(branch)
+        res["base"], conflicts = prepare_branch(branch)
         start_sha = git("rev-parse", "HEAD").stdout.strip()
-        log(f"#{number}: agent startet på {branch} (fra {res['base']})")
+        if conflicts:
+            res["conflicts"] = conflicts
+            prompt_file.write_text(task["prompt"] + "\n\n# Merge-konflikt\nRunneren har merget den nyeste `main` ind i "
+                                   f"`{branch}`, og det gav konflikter i: {', '.join(conflicts)}.\n"
+                                   "Løs konflikterne, så både main's ændringer og opgavens ændringer bevares, og fjern alle "
+                                   "konfliktmarkører. Commit IKKE selv – runneren afslutter merge-commit'et.\n",
+                                   encoding="utf-8")
+        log(f"#{number}: agent startet på {branch} (fra {res['base']}{', konflikt: ' + ', '.join(conflicts) if conflicts else ''})")
         text, meta, timed_out = run_agent(number, prompt_file, agent_log)
         res["agent"] = {k: meta.get(k) for k in ("num_turns", "duration_ms", "total_cost_usd", "session_id", "is_error")} if meta else None
         if meta:
@@ -310,11 +342,20 @@ def work(task: dict) -> None:
         # Saml alt fra denne kørsel (agentens egne commits + det, den ikke nåede at committe) til ÉT commit
         # med fabrikkens egen besked. Historikken bliver én commit pr. kørsel, og agentens automatiske
         # "Co-Authored-By"-linjer kommer ikke med. Det sker også ved spørgsmål, så arbejdet ikke går tabt.
-        git("reset", "--soft", start_sha)
-        git("add", "-A")
-        if git("diff", "--cached", "--quiet", check=False).returncode != 0:
-            title = f"issue-{number}: {task.get('title', '')}".strip()[:72]
-            git("commit", "-m", title, "-m", (msg or status or "delvist arbejde")[:1000])
+        title = f"issue-{number}: {task.get('title', '')}".strip()[:72]
+        if conflicts:
+            left = conflict_markers(conflicts)
+            if left:
+                raise RuntimeError(f"agenten efterlod konfliktmarkører i: {', '.join(left)}")
+            git("add", "-A")
+            if merging():  # agenten har (som bedt om) ikke committet: afslut merge-commit'et
+                git("commit", "--no-edit", "-m", f"Merge main ind i {branch} og løs konflikter",
+                    "-m", (msg or "konflikter løst")[:1000])
+        else:
+            git("reset", "--soft", start_sha)
+            git("add", "-A")
+            if git("diff", "--cached", "--quiet", check=False).returncode != 0:
+                git("commit", "-m", title, "-m", (msg or status or "delvist arbejde")[:1000])
         files = changed_files()
         res["changed_files"] = files
         res["agent_text"] = text[-3000:]
