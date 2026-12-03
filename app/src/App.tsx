@@ -2,6 +2,7 @@ import { vaerktoejer } from "./tools";
 import { Arealberegner } from "./tools/areal/Arealberegner";
 import { sager } from "./data/sager";
 import { Sagsoversigt } from "./components/Sagsoversigt";
+import { Statistik } from "./components/Statistik";
 export function App() {
   return (
     <main style={{ fontFamily: "system-ui", maxWidth: 800, margin: "2rem auto", padding: "0 1rem" }}>
@@ -11,6 +12,8 @@ export function App() {
         <ul>{vaerktoejer.map((v) => <li key={v.id}><b>{v.navn}</b>: {v.beskrivelse}</li>)}</ul>}
       <h2>Sager</h2>
       <Sagsoversigt sager={sager} />
+      <h2>Statistik</h2>
+      <Statistik sager={sager} />
       <Arealberegner />
       <footer>Bygget af ARCnordic-fabrikken</footer>
     </main>
