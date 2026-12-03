@@ -3,6 +3,10 @@
 //  - opgaver i Ready for approval, hvor din seneste kommentar er nyere end AI'ens
 const issues = parseData('Hent åbne issues').filter((i) => !i.pull_request && isOwner(i));
 const comments = byIssue(parseData('Hent kommentarer'));
+// Lås: Ollama kan kun lave én specifikation ad gangen. Er en opgave allerede i gang (Refining og ikke
+// hængende), startes ingen ny. Uden låsen startede en ny kørsel hvert 2. minut, og køen hos Ollama voksede.
+const iGang = issues.some((i) => labelsOf(i).includes('Refining') && Date.now() - Date.parse(i.updated_at) <= 12 * 60 * 1000);
+if (iGang) return [];
 const out = [];
 for (const i of issues) {
   const labels = labelsOf(i);
@@ -10,8 +14,8 @@ for (const i of issues) {
   const last = cs[cs.length - 1];
   const fejl = cs.filter((c) => c.body.includes(MARK('refine-fejl'))).length;
   // Hænger en opgave i Refining (fx fordi Ollama afbrød forbindelsen midt i kørslen), prøves den igen
-  // efter 20 minutter uden ændringer. Når den tages, sættes Refining igen, så updated_at nulstilles.
-  const haenger = labels.includes('Refining') && Date.now() - Date.parse(i.updated_at) > 20 * 60 * 1000;
+  // efter 12 minutter uden ændringer. Når den tages, sættes Refining igen, så updated_at nulstilles.
+  const haenger = labels.includes('Refining') && Date.now() - Date.parse(i.updated_at) > 12 * 60 * 1000;
   const ny = (labels.includes('Ideas') || haenger) && fejl < 3;
   const svar = labels.includes('Ready for approval') && !!last && isHuman(last);
   if (!ny && !svar) continue;

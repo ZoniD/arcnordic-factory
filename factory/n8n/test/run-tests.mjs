@@ -69,13 +69,19 @@ test('én opgave pr. kørsel; dit svar går forrest for nye idéer', () => {
     'Hent åbne issues': data([issue(12, ['Ideas']), issue(11, ['Ideas'])]), 'Hent kommentarer': data([]) } });
   assert.deepEqual(out2.map((o) => o.number), [11]);
 });
-test('opgave der hænger i Refining over 20 min prøves igen, en frisk gør ikke', () => {
+test('opgave der hænger i Refining over 12 min prøves igen før nye idéer', () => {
   const gammel = new Date(Date.now() - 30 * 60 * 1000).toISOString();
-  const ny = new Date(Date.now() - 2 * 60 * 1000).toISOString();
   const out = run(W.refine, 'Find opgaver', { nodes: {
-    'Hent åbne issues': data([issue(21, ['Refining'], { updated_at: ny }), issue(22, ['Refining'], { updated_at: gammel })]),
+    'Hent åbne issues': data([issue(23, ['Ideas']), issue(22, ['Refining'], { updated_at: gammel })]),
     'Hent kommentarer': data([]) } });
   assert.deepEqual(out.map((o) => o.number), [22]);
+});
+test('lås: intet nyt startes, mens en opgave er i gang i Refining', () => {
+  const nu = new Date(Date.now() - 60 * 1000).toISOString();
+  const out = run(W.refine, 'Find opgaver', { nodes: {
+    'Hent åbne issues': data([issue(30, ['Refining'], { updated_at: nu }), issue(31, ['Ideas'])]),
+    'Hent kommentarer': data([]) } });
+  assert.equal(out.length, 0);
 });
 test('højst 3 forsøg ved ugyldigt AI-svar', () => {
   const fejl = '<!-- factory:refine -->\n<!-- factory:refine-fejl -->\nfejl';
