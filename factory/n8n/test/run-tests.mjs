@@ -192,6 +192,13 @@ test('ændrede tests giver Flagged og en advarsel', () => {
   assert.deepEqual(o.patch.labels, ['Your QA', 'Flagged']);
   assert.match(o.pr.body, /\[!WARNING\]/);
 });
+test('afviste kommandoer og container-tilstand vises', () => {
+  const [o] = run(W.results, 'Behandl resultater', { nodes: resNodes([{ number: 7, branch: 'issue-7', status: 'stuck',
+    message: 'afvist', agent_mode: 'docker', agent: { num_turns: 5, denied: ['cd app && npm test; echo $?'] } }]) });
+  assert.match(o.comment, /1 afviste kommandoer/);
+  assert.match(o.comment, /`cd app && npm test; echo \$\?`/);
+  assert.match(o.comment, /container<\/sub>/);
+});
 test('spørgsmål -> Waiting for you, stuck -> Stuck', () => {
   const out = run(W.results, 'Behandl resultater', { nodes: resNodes([
     { number: 5, branch: 'issue-5', status: 'question', message: 'Hvilket format?' },
