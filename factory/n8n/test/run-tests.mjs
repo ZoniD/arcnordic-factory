@@ -60,6 +60,15 @@ test('dit svar i Ready for approval sendes til AI igen, fremmedes kommentarer t�
   assert.deepEqual(out.map((o) => o.number), [1]);
   assert.deepEqual(out[0].comments.map((c) => c.ai), [true, false]);
 });
+test('én opgave pr. kørsel; dit svar går forrest for nye idéer', () => {
+  const out = run(W.refine, 'Find opgaver', { nodes: {
+    'Hent åbne issues': data([issue(12, ['Ideas']), issue(11, ['Ideas']), issue(15, ['Ready for approval'])]),
+    'Hent kommentarer': data([comment(15, '<!-- factory:refine -->\nspec'), comment(15, 'Svar')]) } });
+  assert.deepEqual(out.map((o) => o.number), [15]);
+  const out2 = run(W.refine, 'Find opgaver', { nodes: {
+    'Hent åbne issues': data([issue(12, ['Ideas']), issue(11, ['Ideas'])]), 'Hent kommentarer': data([]) } });
+  assert.deepEqual(out2.map((o) => o.number), [11]);
+});
 test('højst 3 forsøg ved ugyldigt AI-svar', () => {
   const fejl = '<!-- factory:refine -->\n<!-- factory:refine-fejl -->\nfejl';
   const out = run(W.refine, 'Find opgaver', { nodes: {

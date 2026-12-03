@@ -19,4 +19,8 @@ for (const i of issues) {
       .map((c) => ({ ai: isFactory(c), body: stripMarks(c.body) })),
   } });
 }
-return out;
+// Én opgave pr. kørsel. n8n kører alle items gennem hver node samlet, så 9 opgaver på én gang gav
+// ingen specifikationer, før alle 9 var færdige (~30 min). Nu kommer de løbende, og en fejl rammer kun én.
+// Svar fra dig går forrest, så en igangværende dialog ikke venter bag nye idéer.
+out.sort((a, b) => (a.json.reason === b.json.reason ? a.json.number - b.json.number : (a.json.reason === 'svar fra dig' ? -1 : 1)));
+return out.slice(0, 1);
