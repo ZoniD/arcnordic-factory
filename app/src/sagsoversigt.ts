@@ -1,4 +1,4 @@
-import type { Byggesag } from "./data/sager";
+import type { Byggesag, Sagsstatus, Sagstype } from "./data/sager";
 
 /** Sorterer stigende efter deadline, ved lighed efter id. Muterer ikke input. */
 export function sorterSager(sager: readonly Byggesag[]): Byggesag[] {
@@ -8,13 +8,13 @@ export function sorterSager(sager: readonly Byggesag[]): Byggesag[] {
 }
 
 export interface FilterCriteria {
-  status?: string;
-  type?: string;
+  status?: Sagsstatus | "";
+  type?: Sagstype | "";
   soeg?: string;
 }
 
 /** Returnerer sager, der matcher alle angivne kriterier. Tomme/udefinerede kriterier ignoreres. Muterer ikke input. */
-export function filtrerSager(sager: Byggesag[], criteria: FilterCriteria): Byggesag[] {
+export function filtrerSager(sager: readonly Byggesag[], criteria: FilterCriteria): Byggesag[] {
   const { status, type, soeg } = criteria;
   const noegle = soeg ? soeg.toLowerCase() : "";
   return sager.filter(
