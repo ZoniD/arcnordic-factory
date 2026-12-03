@@ -9,7 +9,10 @@ for (const i of issues) {
   const cs = comments[i.number] || [];
   const last = cs[cs.length - 1];
   const fejl = cs.filter((c) => c.body.includes(MARK('refine-fejl'))).length;
-  const ny = labels.includes('Ideas') && fejl < 3;
+  // Hænger en opgave i Refining (fx fordi Ollama afbrød forbindelsen midt i kørslen), prøves den igen
+  // efter 20 minutter uden ændringer. Når den tages, sættes Refining igen, så updated_at nulstilles.
+  const haenger = labels.includes('Refining') && Date.now() - Date.parse(i.updated_at) > 20 * 60 * 1000;
+  const ny = (labels.includes('Ideas') || haenger) && fejl < 3;
   const svar = labels.includes('Ready for approval') && !!last && isHuman(last);
   if (!ny && !svar) continue;
   out.push({ json: {

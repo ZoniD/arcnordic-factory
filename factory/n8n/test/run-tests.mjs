@@ -69,6 +69,14 @@ test('én opgave pr. kørsel; dit svar går forrest for nye idéer', () => {
     'Hent åbne issues': data([issue(12, ['Ideas']), issue(11, ['Ideas'])]), 'Hent kommentarer': data([]) } });
   assert.deepEqual(out2.map((o) => o.number), [11]);
 });
+test('opgave der hænger i Refining over 20 min prøves igen, en frisk gør ikke', () => {
+  const gammel = new Date(Date.now() - 30 * 60 * 1000).toISOString();
+  const ny = new Date(Date.now() - 2 * 60 * 1000).toISOString();
+  const out = run(W.refine, 'Find opgaver', { nodes: {
+    'Hent åbne issues': data([issue(21, ['Refining'], { updated_at: ny }), issue(22, ['Refining'], { updated_at: gammel })]),
+    'Hent kommentarer': data([]) } });
+  assert.deepEqual(out.map((o) => o.number), [22]);
+});
 test('højst 3 forsøg ved ugyldigt AI-svar', () => {
   const fejl = '<!-- factory:refine -->\n<!-- factory:refine-fejl -->\nfejl';
   const out = run(W.refine, 'Find opgaver', { nodes: {
