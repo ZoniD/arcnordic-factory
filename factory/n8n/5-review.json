@@ -1,0 +1,437 @@
+{
+  "id": "factoryReview001",
+  "name": "Fabrik 5 – AI-review af pull requests (gpt-oss:20b)",
+  "active": false,
+  "nodes": [
+    {
+      "name": "Hvert 2. minut",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "minutes",
+              "minutesInterval": 2
+            }
+          ]
+        }
+      },
+      "position": [
+        0,
+        300
+      ],
+      "id": "9fcb8279-ae88-d879-03e3-8341e3bf86e2"
+    },
+    {
+      "name": "Hent åbne PR'er",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "parameters": {
+        "method": "GET",
+        "url": "https://api.github.com/repos/ZoniD/arcnordic-factory/pulls?state=open&per_page=50",
+        "options": {
+          "response": {
+            "response": {
+              "responseFormat": "text",
+              "outputPropertyName": "data"
+            }
+          }
+        },
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Accept",
+              "value": "application/vnd.github+json"
+            },
+            {
+              "name": "X-GitHub-Api-Version",
+              "value": "2022-11-28"
+            }
+          ]
+        }
+      },
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "ghFactoryCred001",
+          "name": "GitHub arcnordic-factory"
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 3000,
+      "position": [
+        240,
+        300
+      ],
+      "id": "46fc3fca-a558-f8b0-f066-d5a3bc653e7a"
+    },
+    {
+      "name": "Hent kommentarer",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "parameters": {
+        "method": "GET",
+        "url": "https://api.github.com/repos/ZoniD/arcnordic-factory/issues/comments?sort=created&direction=desc&per_page=100",
+        "options": {
+          "response": {
+            "response": {
+              "responseFormat": "text",
+              "outputPropertyName": "data"
+            }
+          }
+        },
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Accept",
+              "value": "application/vnd.github+json"
+            },
+            {
+              "name": "X-GitHub-Api-Version",
+              "value": "2022-11-28"
+            }
+          ]
+        }
+      },
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "ghFactoryCred001",
+          "name": "GitHub arcnordic-factory"
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 3000,
+      "executeOnce": true,
+      "position": [
+        480,
+        300
+      ],
+      "id": "e80fb260-5c40-17ae-d3fd-e69b990ce2b1"
+    },
+    {
+      "name": "Find PR til review",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "parameters": {
+        "jsCode": "// ---- fælles hjælpere (build.py sætter dem ind øverst i hver Code-node) ----\nconst OWNER = \"ZoniD\";\nconst MARK = (kind) => `<!-- factory:${kind} -->`;\nconst FACTORY_LABELS = ['Ideas', 'Refining', 'Ready for approval', 'Approved', 'Building', 'Waiting for you', 'Stuck', 'Your QA', 'Done'];\nconst isFactory = (c) => /<!-- factory:[a-z-]+ -->/.test(c.body || '');\n// Repoet er offentligt: kun ejerens issues og kommentarer må styre fabrikken.\nconst isOwner = (x) => !!(x && x.user && x.user.login === OWNER);\nconst isHuman = (c) => isOwner(c) && !isFactory(c);\nconst stripMarks = (s) => (s || '').replace(/<!-- factory:[a-z-]+ -->\\n?/g, '').trim();\nconst labelsOf = (i) => (i.labels || []).map((l) => (typeof l === 'string' ? l : l.name));\nconst issueNo = (c) => Number(String(c.issue_url).split('/').pop());\nconst parseData = (name) => { const d = $(name).first().json.data; return typeof d === 'string' ? JSON.parse(d) : (d || []); };\nconst byIssue = (comments) => {\n  const m = {};\n  for (const c of comments) (m[issueNo(c)] ??= []).push(c);\n  for (const k in m) m[k].sort((a, b) => a.created_at.localeCompare(b.created_at));\n  return m;\n};\nconst fill = (tpl, values) => tpl.replace(/\\{\\{([A-Z]+)\\}\\}/g, (all, key) => (key in values ? String(values[key]) : all));\n// ---- slut på fælles hjælpere ----\n\n// Finder fabrikkens åbne pull requests (branch issue-N), som ikke er reviewet i deres nuværende version.\n// Hver review-kommentar indeholder commit-id'et, så en ny push giver en ny review.\nconst prs = parseData(\"Hent åbne PR'er\").filter((p) => /^issue-\\d+$/.test(p.head.ref));\nconst comments = parseData('Hent kommentarer');\nconst out = [];\nfor (const p of prs) {\n  const sha = p.head.sha;\n  const reviewed = comments.some((c) => issueNo(c) === p.number && c.body.includes(MARK('review')) && c.body.includes(sha));\n  if (reviewed) continue;\n  const issueNumber = Number(p.head.ref.split('-')[1]);\n  const cs = comments.filter((c) => issueNo(c) === issueNumber).sort((a, b) => a.created_at.localeCompare(b.created_at));\n  const specs = cs.filter((c) => c.body.includes(MARK('refine')) && !c.body.includes(MARK('refine-fejl')));\n  const spec = specs.length ? stripMarks(specs[specs.length - 1].body) : null;\n  const svar = cs.filter((c) => isHuman(c) && (!specs.length || c.created_at > specs[specs.length - 1].created_at))\n    .map((c) => stripMarks(c.body));\n  out.push({ json: { pr: p.number, issue: issueNumber, sha, title: p.title, spec, svar } });\n}\nreturn out.slice(0, 1); // én review pr. kørsel – modellen er langsom på CPU"
+      },
+      "position": [
+        720,
+        300
+      ],
+      "id": "b5e44af2-4675-d6a6-ccab-fcb261bbff00"
+    },
+    {
+      "name": "Skriv 'review i gang'",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "parameters": {
+        "method": "POST",
+        "url": "=https://api.github.com/repos/ZoniD/arcnordic-factory/issues/{{ $json.pr }}/comments",
+        "options": {
+          "response": {
+            "response": {
+              "responseFormat": "text",
+              "outputPropertyName": "data"
+            }
+          }
+        },
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Accept",
+              "value": "application/vnd.github+json"
+            },
+            {
+              "name": "X-GitHub-Api-Version",
+              "value": "2022-11-28"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ body: '<!-- factory:review -->\\n## 🔎 AI-review af commit `' + $json.sha + '`\\n\\n⏳ Review i gang …' }) }}"
+      },
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "ghFactoryCred001",
+          "name": "GitHub arcnordic-factory"
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 3000,
+      "position": [
+        960,
+        300
+      ],
+      "id": "8746d948-b2f8-871a-f091-24d2178f2248"
+    },
+    {
+      "name": "Hent diff",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "parameters": {
+        "method": "GET",
+        "url": "=https://api.github.com/repos/ZoniD/arcnordic-factory/pulls/{{ $('Find PR til review').item.json.pr }}",
+        "options": {
+          "response": {
+            "response": {
+              "responseFormat": "text",
+              "outputPropertyName": "data"
+            }
+          }
+        },
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Accept",
+              "value": "application/vnd.github.diff"
+            },
+            {
+              "name": "X-GitHub-Api-Version",
+              "value": "2022-11-28"
+            }
+          ]
+        }
+      },
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "ghFactoryCred001",
+          "name": "GitHub arcnordic-factory"
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 3000,
+      "position": [
+        1200,
+        300
+      ],
+      "id": "80cb1332-3307-c727-bc12-193a92fa7836"
+    },
+    {
+      "name": "Byg review-prompt",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "parameters": {
+        "jsCode": "// ---- fælles hjælpere (build.py sætter dem ind øverst i hver Code-node) ----\nconst OWNER = \"ZoniD\";\nconst MARK = (kind) => `<!-- factory:${kind} -->`;\nconst FACTORY_LABELS = ['Ideas', 'Refining', 'Ready for approval', 'Approved', 'Building', 'Waiting for you', 'Stuck', 'Your QA', 'Done'];\nconst isFactory = (c) => /<!-- factory:[a-z-]+ -->/.test(c.body || '');\n// Repoet er offentligt: kun ejerens issues og kommentarer må styre fabrikken.\nconst isOwner = (x) => !!(x && x.user && x.user.login === OWNER);\nconst isHuman = (c) => isOwner(c) && !isFactory(c);\nconst stripMarks = (s) => (s || '').replace(/<!-- factory:[a-z-]+ -->\\n?/g, '').trim();\nconst labelsOf = (i) => (i.labels || []).map((l) => (typeof l === 'string' ? l : l.name));\nconst issueNo = (c) => Number(String(c.issue_url).split('/').pop());\nconst parseData = (name) => { const d = $(name).first().json.data; return typeof d === 'string' ? JSON.parse(d) : (d || []); };\nconst byIssue = (comments) => {\n  const m = {};\n  for (const c of comments) (m[issueNo(c)] ??= []).push(c);\n  for (const k in m) m[k].sort((a, b) => a.created_at.localeCompare(b.created_at));\n  return m;\n};\nconst fill = (tpl, values) => tpl.replace(/\\{\\{([A-Z]+)\\}\\}/g, (all, key) => (key in values ? String(values[key]) : all));\n// ---- slut på fælles hjælpere ----\n\n// Bygger review-beskeden: specifikation, menneskets svar og diffen (afkortet, hvis den er stor).\nconst SYSTEM = \"Du er en omhyggelig code reviewer i en softwarefabrik. En kodeagent (en anden AI-model end dig) har lavet en pull request ud fra en godkendt specifikation. Du skriver på dansk.\\n\\n## Din opgave\\nVurdér, om ændringerne i diffen opfylder specifikationens acceptkriterier og krav. Du rådgiver kun. Et menneske beslutter, om PR'en merges.\\n\\n## Regler\\n- Vurdér kun ud fra diffen og specifikationen. Påstå ikke, at noget findes, hvis du ikke kan se det i diffen.\\n- Hvert acceptkriterium får én status: \\\"opfyldt\\\", \\\"ikke opfyldt\\\" eller \\\"kan ikke vurderes\\\". Kriterier markeret \\\"(manuelt)\\\" er altid \\\"kan ikke vurderes\\\" og skal tjekkes af mennesket.\\n- Angiv for hvert kriterium konkret evidens: fil og hvad der står, eller hvad der mangler.\\n- Kig efter: ændringer uden for scope, nye afhængigheder, ændrede eksisterende tests, opfundne data eller regler, manglende tests for ny logik og åbenlyse fejl.\\n- Vær kort og konkret. Ingen ros, ingen generelle råd.\\n- Er diffen afkortet, så skriv det under risici og vurdér kun det, du kan se.\\n\\n## Output\\nSvar KUN med gyldig JSON, uden kodeblok og uden tekst før eller efter:\\n{\\n  \\\"verdict\\\": \\\"anbefal merge\\\" | \\\"send tilbage\\\" | \\\"usikker\\\",\\n  \\\"criteria\\\": [{\\\"criterion\\\": \\\"<kriteriet>\\\", \\\"status\\\": \\\"opfyldt\\\" | \\\"ikke opfyldt\\\" | \\\"kan ikke vurderes\\\", \\\"evidence\\\": \\\"<kort evidens>\\\"}],\\n  \\\"risks\\\": [\\\"<risiko eller fund uden for kriterierne>\\\"],\\n  \\\"summary\\\": \\\"<1-2 sætninger til mennesket>\\\"\\n}\\n\\\"verdict\\\" er kun \\\"anbefal merge\\\", hvis ingen kriterier er \\\"ikke opfyldt\\\", og der ingen alvorlige risici er.\\n\";\nconst MAX = 30000;\nconst t = $('Find PR til review').item.json;\nconst diff = String($json.data || '');\nconst user = [\n  `Pull request #${t.pr} for issue #${t.issue}: ${t.title}`,\n  '# Godkendt specifikation',\n  t.spec || '(ingen specifikation fundet)',\n  '# Menneskets svar efter specifikationen',\n  t.svar.length ? t.svar.join('\\n---\\n') : 'ingen',\n  `# Diff${diff.length > MAX ? ` (AFKORTET: viser ${MAX} af ${diff.length} tegn)` : ''}`,\n  diff.slice(0, MAX),\n].join('\\n\\n');\nreturn { json: { pr: t.pr, sha: t.sha, ollama: {\n  model: \"gpt-oss:20b\", stream: false, format: 'json',\n  options: { temperature: 0.1, num_ctx: 32768 },\n  messages: [{ role: 'system', content: SYSTEM }, { role: 'user', content: user }],\n} } };",
+        "mode": "runOnceForEachItem"
+      },
+      "position": [
+        1440,
+        300
+      ],
+      "id": "fd9a3f81-cc76-b3ab-5031-cef04eb73cc3"
+    },
+    {
+      "name": "AI-review (gpt-oss:20b)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "parameters": {
+        "method": "POST",
+        "url": "http://host.docker.internal:11434/api/chat",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify($json.ollama) }}",
+        "options": {
+          "timeout": 1200000
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 2,
+      "waitBetweenTries": 5000,
+      "position": [
+        1680,
+        300
+      ],
+      "id": "d88814a3-9b0c-d6b5-bdaf-b5a7a77f901e"
+    },
+    {
+      "name": "Formatér review",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "parameters": {
+        "jsCode": "// ---- fælles hjælpere (build.py sætter dem ind øverst i hver Code-node) ----\nconst OWNER = \"ZoniD\";\nconst MARK = (kind) => `<!-- factory:${kind} -->`;\nconst FACTORY_LABELS = ['Ideas', 'Refining', 'Ready for approval', 'Approved', 'Building', 'Waiting for you', 'Stuck', 'Your QA', 'Done'];\nconst isFactory = (c) => /<!-- factory:[a-z-]+ -->/.test(c.body || '');\n// Repoet er offentligt: kun ejerens issues og kommentarer må styre fabrikken.\nconst isOwner = (x) => !!(x && x.user && x.user.login === OWNER);\nconst isHuman = (c) => isOwner(c) && !isFactory(c);\nconst stripMarks = (s) => (s || '').replace(/<!-- factory:[a-z-]+ -->\\n?/g, '').trim();\nconst labelsOf = (i) => (i.labels || []).map((l) => (typeof l === 'string' ? l : l.name));\nconst issueNo = (c) => Number(String(c.issue_url).split('/').pop());\nconst parseData = (name) => { const d = $(name).first().json.data; return typeof d === 'string' ? JSON.parse(d) : (d || []); };\nconst byIssue = (comments) => {\n  const m = {};\n  for (const c of comments) (m[issueNo(c)] ??= []).push(c);\n  for (const k in m) m[k].sort((a, b) => a.created_at.localeCompare(b.created_at));\n  return m;\n};\nconst fill = (tpl, values) => tpl.replace(/\\{\\{([A-Z]+)\\}\\}/g, (all, key) => (key in values ? String(values[key]) : all));\n// ---- slut på fælles hjælpere ----\n\n// Laver modellens JSON om til en læsbar review-kommentar på pull requesten. Ugyldigt svar = ærlig fejlbesked.\nconst t = $('Byg review-prompt').item.json;\nconst MODEL = \"gpt-oss:20b\";\nconst ikon = { 'opfyldt': '✅', 'ikke opfyldt': '❌', 'kan ikke vurderes': '❔' };\nlet j = null;\ntry { j = JSON.parse($json.message.content); } catch (e) { j = null; }\nconst head = `${MARK('review')}\\n## 🔎 AI-review (${MODEL}) af commit \\`${t.sha}\\``;\nif (!j || !Array.isArray(j.criteria)) {\n  return { json: { pr: t.pr, comment: `${head}\\n\\n⚠️ Modellen gav ikke et gyldigt svar, så der er ingen AI-review af denne version. Review selv som normalt.` } };\n}\n// Modellen må ikke anbefale merge, hvis den selv har markeret et kriterium som ikke opfyldt.\nconst fejl = j.criteria.filter((c) => c.status === 'ikke opfyldt').length;\nconst verdict = fejl && j.verdict === 'anbefal merge' ? 'send tilbage' : (j.verdict || 'usikker');\nconst rows = j.criteria.map((c) => `| ${ikon[c.status] || '❔'} ${String(c.status || '')} | ${String(c.criterion || '').replace(/\\|/g, '\\\\|')} | ${String(c.evidence || '').replace(/\\|/g, '\\\\|')} |`);\nconst comment = [\n  head,\n  `**Vurdering:** ${verdict === 'anbefal merge' ? '🟢' : verdict === 'send tilbage' ? '🔴' : '🟡'} ${verdict}`,\n  j.summary || '',\n  rows.length ? ['| Status | Acceptkriterium | Evidens |', '|---|---|---|', ...rows].join('\\n') : '',\n  Array.isArray(j.risks) && j.risks.length ? '**Risici og fund:**\\n' + j.risks.map((r) => `- ${r}`).join('\\n') : '',\n  '_AI-reviewet rådgiver kun. Du beslutter: merge, luk eller send tilbage med en kommentar på issuet og labelen **Approved**._',\n].filter(Boolean).join('\\n\\n');\nreturn { json: { pr: t.pr, comment } };",
+        "mode": "runOnceForEachItem"
+      },
+      "position": [
+        1920,
+        300
+      ],
+      "id": "4f8bc69a-9378-2bdc-20ca-31f6435fe42c"
+    },
+    {
+      "name": "Opdatér review på PR",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "parameters": {
+        "method": "PATCH",
+        "url": "=https://api.github.com/repos/ZoniD/arcnordic-factory/issues/comments/{{ JSON.parse($(\"Skriv 'review i gang'\").item.json.data).id }}",
+        "options": {
+          "response": {
+            "response": {
+              "responseFormat": "text",
+              "outputPropertyName": "data"
+            }
+          }
+        },
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Accept",
+              "value": "application/vnd.github+json"
+            },
+            {
+              "name": "X-GitHub-Api-Version",
+              "value": "2022-11-28"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ body: $json.comment }) }}"
+      },
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "ghFactoryCred001",
+          "name": "GitHub arcnordic-factory"
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 3000,
+      "position": [
+        2160,
+        300
+      ],
+      "id": "55beb8fc-36dd-995c-0e7e-014cb69e6a50"
+    }
+  ],
+  "connections": {
+    "Hvert 2. minut": {
+      "main": [
+        [
+          {
+            "node": "Hent åbne PR'er",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Hent åbne PR'er": {
+      "main": [
+        [
+          {
+            "node": "Hent kommentarer",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Hent kommentarer": {
+      "main": [
+        [
+          {
+            "node": "Find PR til review",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Find PR til review": {
+      "main": [
+        [
+          {
+            "node": "Skriv 'review i gang'",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Skriv 'review i gang'": {
+      "main": [
+        [
+          {
+            "node": "Hent diff",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Hent diff": {
+      "main": [
+        [
+          {
+            "node": "Byg review-prompt",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Byg review-prompt": {
+      "main": [
+        [
+          {
+            "node": "AI-review (gpt-oss:20b)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "AI-review (gpt-oss:20b)": {
+      "main": [
+        [
+          {
+            "node": "Formatér review",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Formatér review": {
+      "main": [
+        [
+          {
+            "node": "Opdatér review på PR",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "pinData": {},
+  "tags": [],
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "Europe/Copenhagen",
+    "saveDataSuccessExecution": "all",
+    "saveDataErrorExecution": "all"
+  }
+}

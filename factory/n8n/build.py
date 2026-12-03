@@ -2,7 +2,9 @@
 
 Kør:  python factory/n8n/build.py
 Prompten til AI-trinnet læses fra factory/prompts/refine-system-prompt.md, så filen i repoet
-og prompten i n8n altid er den samme. Importér derefter JSON-filerne i n8n (se factory/n8n/README.md).
+og prompten i n8n altid er den samme. JavaScript i Code-noderne ligger i factory/n8n/js/, så det
+kan testes uden n8n (node factory/n8n/test/run-tests.mjs). Importér derefter JSON-filerne i n8n
+(se factory/n8n/README.md).
 """
 import hashlib
 import json
@@ -11,261 +13,215 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 OUT = Path(__file__).resolve().parent
+JS = OUT / "js"
 
-REPO = "ZoniD/arcnordic-factory"
+OWNER = "ZoniD"                       # kun issues og kommentarer fra ejeren styrer fabrikken
+REPO = f"{OWNER}/arcnordic-factory"
 API = f"https://api.github.com/repos/{REPO}"
 OLLAMA = "http://host.docker.internal:11434/api/chat"
+RUNNER = "http://host.docker.internal:8787"
 MODEL = "gpt-oss:20b"
-CRED = {"httpHeaderAuth": {"id": "ghFactoryCred001", "name": "GitHub arcnordic-factory"}}
-
-# Markører i kommentarer, så fabrikken kan kende sine egne kommentarer fra dine
-# (n8n skriver med din token, så afsenderen er den samme).
-MARK_REFINE = "<!-- factory:refine -->"
-MARK_FAIL = "<!-- factory:refine-fejl -->"
-MARK_START = "<!-- factory:start -->"
-MARK_PR = "<!-- factory:pr -->"
+GH_CRED = {"httpHeaderAuth": {"id": "ghFactoryCred001", "name": "GitHub arcnordic-factory"}}
+RUNNER_CRED = {"httpHeaderAuth": {"id": "runnerFactCred01", "name": "Runner arcnordic-factory"}}
 
 HEADINGS = ["Opgave", "Hvorfor", "Område", "Afhænger af", "Krav", "Data og regler",
             "Begrænsninger", "Acceptkriterier", "Uden for scope", "Størrelse"]
 
 SYSTEM_PROMPT = (ROOT / "factory/prompts/refine-system-prompt.md").read_text(encoding="utf-8")
+AGENT_PROMPT = (ROOT / "factory/prompts/agent-prompt.md").read_text(encoding="utf-8")
 
-_pos = {"x": 0}
 
+# ------------------------------------------------------------------ byggeklodser
+class WF:
+    def __init__(self, wid, name):
+        self.wid, self.name, self.nodes, self.edges = wid, name, [], []
 
-def node(name, ntype, version, params, **extra):
-    _pos["x"] += 240
-    n = {"parameters": params, "name": name, "type": ntype, "typeVersion": version,
-         "position": [_pos["x"], 300], "id": str(uuid.UUID(hashlib.md5(name.encode()).hexdigest()))}
-    n.update(extra)
-    return n
+    def add(self, n, after=None, x=None, y=300):
+        """Tilføjer en node. after = navnet på noden før (eller None for triggeren)."""
+        if x is None:
+            prev = next((m for m in self.nodes if m["name"] == after), None)
+            x = prev["position"][0] + 240 if prev else 0
+        n["position"] = [x, y]
+        n["id"] = str(uuid.UUID(hashlib.md5(f"{self.wid}/{n['name']}".encode()).hexdigest()))
+        self.nodes.append(n)
+        if after:
+            self.edges.append((after, n["name"]))
+        return n["name"]
+
+    def chain(self, after, *nodes, y=300):
+        for n in nodes:
+            after = self.add(n, after=after, y=y)
+        return after
+
+    def json(self):
+        conns = {}
+        for a, b in self.edges:
+            conns.setdefault(a, {"main": [[]]})["main"][0].append({"node": b, "type": "main", "index": 0})
+        return {"id": self.wid, "name": self.name, "active": False, "nodes": self.nodes,
+                "connections": conns, "pinData": {}, "tags": [],
+                "settings": {"executionOrder": "v1", "timezone": "Europe/Copenhagen",
+                             "saveDataSuccessExecution": "all", "saveDataErrorExecution": "all"}}
 
 
 def schedule(minutes):
-    return node(f"Hvert {minutes}. minut", "n8n-nodes-base.scheduleTrigger", 1.2,
-                {"rule": {"interval": [{"field": "minutes", "minutesInterval": minutes}]}})
+    return {"name": f"Hvert {minutes}. minut", "type": "n8n-nodes-base.scheduleTrigger", "typeVersion": 1.2,
+            "parameters": {"rule": {"interval": [{"field": "minutes", "minutesInterval": minutes}]}}}
 
 
-def github(name, method, url, body_expr=None, execute_once=False):
-    """HTTP-kald til GitHub med token fra n8n Credentials. Svar hentes som tekst, så en liste
-    ikke splittes i mange items; Code-noderne parser den selv."""
-    params = {
-        "method": method, "url": url,
-        "authentication": "genericCredentialType", "genericAuthType": "httpHeaderAuth",
-        "sendHeaders": True,
-        "headerParameters": {"parameters": [
-            {"name": "Accept", "value": "application/vnd.github+json"},
-            {"name": "X-GitHub-Api-Version", "value": "2022-11-28"}]},
-        "options": {"response": {"response": {"responseFormat": "text", "outputPropertyName": "data"}}},
-    }
+def http(name, method, url, body_expr=None, cred=GH_CRED, execute_once=False, tolerant=False, timeout=None,
+         accept="application/vnd.github+json"):
+    """HTTP-kald. Svar hentes som tekst, så en liste ikke splittes i mange items; Code-noderne
+    parser selv. tolerant=True: fejl (fx runner nede) sendes videre som data i stedet for at stoppe."""
+    params = {"method": method, "url": url, "options": {
+        "response": {"response": {"responseFormat": "text", "outputPropertyName": "data"}}}}
+    if cred:
+        params.update({"authentication": "genericCredentialType", "genericAuthType": "httpHeaderAuth"})
+    if cred is GH_CRED:
+        params.update({"sendHeaders": True, "headerParameters": {"parameters": [
+            {"name": "Accept", "value": accept},
+            {"name": "X-GitHub-Api-Version", "value": "2022-11-28"}]}})
     if body_expr:
         params.update({"sendBody": True, "specifyBody": "json", "jsonBody": body_expr})
-    extra = {"credentials": CRED, "retryOnFail": True, "maxTries": 3, "waitBetweenTries": 3000}
+    if timeout:
+        params["options"]["timeout"] = timeout
+    n = {"name": name, "type": "n8n-nodes-base.httpRequest", "typeVersion": 4.2, "parameters": params}
+    if cred:
+        n["credentials"] = cred
+    if tolerant:
+        n["onError"] = "continueRegularOutput"
+        n["alwaysOutputData"] = True
+    else:
+        n.update(retryOnFail=True, maxTries=3, waitBetweenTries=3000)
     if execute_once:
-        extra["executeOnce"] = True
-    return node(name, "n8n-nodes-base.httpRequest", 4.2, params, **extra)
+        n["executeOnce"] = True
+    return n
 
 
-def code(name, js, each=False):
+def code(name, file, each=False, **inject):
+    js = (JS / "common.js").read_text(encoding="utf-8") + "\n" + (JS / file).read_text(encoding="utf-8")
+    js = js.replace("/*@OWNER@*/", json.dumps(OWNER))
+    for k, v in inject.items():
+        js = js.replace(f"/*@{k}@*/", json.dumps(v, ensure_ascii=False))
     params = {"jsCode": js.strip()}
     if each:
         params["mode"] = "runOnceForEachItem"
-    return node(name, "n8n-nodes-base.code", 2, params)
+    return {"name": name, "type": "n8n-nodes-base.code", "typeVersion": 2, "parameters": params}
 
 
-def workflow(wid, name, nodes):
-    conns = {}
-    for a, b in zip(nodes, nodes[1:]):
-        conns[a["name"]] = {"main": [[{"node": b["name"], "type": "main", "index": 0}]]}
-    _pos["x"] = 0
-    return {"id": wid, "name": name, "active": False, "nodes": nodes, "connections": conns,
-            "settings": {"executionOrder": "v1", "timezone": "Europe/Copenhagen"},
-            "pinData": {}, "tags": []}
+def patch_issue(name, num_expr, body_expr):
+    return http(name, "PATCH", f"={API}/issues/{{{{ {num_expr} }}}}", f"={{{{ JSON.stringify({body_expr}) }}}}")
 
 
-JS_CONST = f"""
-const MARK_REFINE = {json.dumps(MARK_REFINE)};
-const MARK_FAIL = {json.dumps(MARK_FAIL)};
-const MARK_START = {json.dumps(MARK_START)};
-const MARK_PR = {json.dumps(MARK_PR)};
-const labelsOf = (i) => i.labels.map((l) => l.name);
-const issueNo = (c) => Number(c.issue_url.split('/').pop());
-"""
+def comment(name, num_expr, body_expr):
+    return http(name, "POST", f"={API}/issues/{{{{ {num_expr} }}}}/comments",
+                f"={{{{ JSON.stringify({{ body: {body_expr} }}) }}}}")
 
-# ---------------------------------------------------------------- 1. Refine
-find_refine = JS_CONST + """
-// Finder opgaver til AI-trinnet:
-//  - nye opgaver med labelen Ideas
-//  - opgaver i Ready for approval, hvor din seneste kommentar er nyere end AI'ens
-const issues = JSON.parse($('Hent åbne issues').first().json.data).filter((i) => !i.pull_request);
-const comments = JSON.parse($('Hent kommentarer').first().json.data);
-const byIssue = {};
-for (const c of comments) (byIssue[issueNo(c)] ??= []).push(c);
 
-const out = [];
-for (const i of issues) {
-  const labels = labelsOf(i);
-  const cs = (byIssue[i.number] || []).sort((a, b) => a.created_at.localeCompare(b.created_at));
-  const last = cs[cs.length - 1];
-  const fejl = cs.filter((c) => c.body.includes(MARK_FAIL)).length;
-  const ny = labels.includes('Ideas') && fejl < 3;   // højst 3 forsøg ved ugyldigt AI-svar
-  const svar = labels.includes('Ready for approval') && last && !last.body.includes(MARK_REFINE);
-  if (!ny && !svar) continue;
-  out.push({ json: {
-    number: i.number, title: i.title, body: i.body || '', reason: ny ? 'ny opgave' : 'svar fra dig',
-    comments: cs.filter((c) => !c.body.includes(MARK_FAIL)).map((c) => ({
-      ai: c.body.includes(MARK_REFINE) || c.body.includes('<!-- factory:'),
-      body: c.body.replace(/<!-- factory:[a-z-]+ -->/g, '').trim(),
-    })),
-  } });
-}
-return out;
-"""
+ISSUES_OPEN = f"{API}/issues?state=open&per_page=100"
+ISSUES_ALL = f"{API}/issues?state=all&per_page=100"
+COMMENTS = f"{API}/issues/comments?sort=created&direction=desc&per_page=100"
 
-build_prompt = f"""
-// Bygger beskeden til modellen: systemprompt fra factory/prompts/refine-system-prompt.md
-// og opgaven med hele kommentarhistorikken.
-const SYSTEM = {json.dumps(SYSTEM_PROMPT, ensure_ascii=False)};
-const t = $('Find opgaver').item.json;
-const historik = t.comments.map((c) => (c.ai ? 'AI-trinnet' : 'Mennesket') + ':\\n' + c.body).join('\\n\\n---\\n\\n') || 'ingen';
-const user = `Titel: ${{t.title}}\\n\\nBeskrivelse:\\n${{t.body || '(tom)'}}\\n\\nTidligere kommentarer:\\n${{historik}}`;
-return {{ json: {{ number: t.number, ollama: {{
-  model: {json.dumps(MODEL)}, stream: false, format: 'json',
-  options: {{ temperature: 0.2, num_ctx: 16384 }},
-  messages: [{{ role: 'system', content: SYSTEM }}, {{ role: 'user', content: user }}],
-}} }} }};
-"""
+# ------------------------------------------------------------------ 1. Refine
+w1 = WF("factoryRefine001", "Fabrik 1 – Refine (Ideas → Ready for approval)")
+last = w1.add(schedule(2))
+last = w1.chain(last,
+    http("Hent åbne issues", "GET", ISSUES_OPEN),
+    http("Hent kommentarer", "GET", COMMENTS, execute_once=True),
+    code("Find opgaver", "refine-find.js"),
+    patch_issue("Sæt Refining", "$json.number", "{ labels: ['Refining'] }"),
+    code("Byg prompt", "refine-prompt.js", each=True, SYSTEM=SYSTEM_PROMPT, MODEL=MODEL),
+    {"name": f"AI-trin ({MODEL})", "type": "n8n-nodes-base.httpRequest", "typeVersion": 4.2,
+     "parameters": {"method": "POST", "url": OLLAMA, "sendBody": True, "specifyBody": "json",
+                    "jsonBody": "={{ JSON.stringify($json.ollama) }}", "options": {"timeout": 900000}},
+     "retryOnFail": True, "maxTries": 2, "waitBetweenTries": 5000},
+    code("Tjek svar", "refine-check.js", each=True, HEADINGS=HEADINGS),
+    comment("Skriv kommentar", "$json.number", "$json.comment"),
+    patch_issue("Sæt label", "$('Tjek svar').item.json.number", "{ labels: [$('Tjek svar').item.json.label] }"),
+)
 
-check_answer = JS_CONST + f"""
-// Stoler ikke blindt på modellen: svaret skal være gyldig JSON med alle afsnit fra skabelonen.
-const HEADINGS = {json.dumps(HEADINGS, ensure_ascii=False)};
-const n = $('Byg prompt').item.json.number;
-let j = null, fejl = null;
-try {{ j = JSON.parse($json.message.content); }} catch (e) {{ fejl = 'ugyldig JSON'; }}
-if (!fejl && typeof j.spec !== 'string') fejl = 'mangler spec';
-if (!fejl) {{
-  const mangler = HEADINGS.filter((h) => !j.spec.includes('## ' + h));
-  if (mangler.length) fejl = 'mangler afsnit: ' + mangler.join(', ');
-}}
-if (fejl) return {{ json: {{ number: n, label: 'Ideas',
-  comment: `${{MARK_REFINE}}\\n${{MARK_FAIL}}\\n⚠️ AI-trinnet gav et ugyldigt svar (${{fejl}}). Fabrikken prøver igen (højst 3 gange).` }} }};
+# ------------------------------------------------------------------ 2. Start (basic B)
+w2 = WF("factoryStart0001", "Fabrik 2 – Start opgave (Approved → Building → runner)")
+t = w2.add(schedule(1))
+t = w2.chain(t,
+    http("Hent åbne issues", "GET", ISSUES_OPEN),
+    http("Hent kommentarer", "GET", COMMENTS, execute_once=True),
+    code("Vælg handlinger", "start-select.js", AGENT_PROMPT=AGENT_PROMPT),
+)
+# Gren 1: du har svaret på agentens spørgsmål -> Approved
+w2.chain(t,
+    code("Kun svar", "only-kind.js", KIND="answer"),
+    patch_issue("Sæt Approved", "$json.number", "{ labels: ['Approved'] }"),
+    comment("Skriv kvittering", "$('Kun svar').item.json.number", "$('Kun svar').item.json.comment"),
+    y=120)
+# Gren 2: start næste opgave på runneren
+w2.chain(t,
+    code("Kun start", "only-kind.js", KIND="start"),
+    patch_issue("Sæt Building", "$json.number", "{ labels: ['Building'] }"),
+    http("Send til runner", "POST", f"{RUNNER}/tasks",
+         "={{ JSON.stringify({ number: $('Kun start').item.json.number, title: $('Kun start').item.json.title, prompt: $('Kun start').item.json.prompt }) }}",
+         cred=RUNNER_CRED, tolerant=True, timeout=30000),
+    code("Tjek runner", "start-check.js", each=True),
+    patch_issue("Sæt status", "$json.number", "{ labels: [$('Tjek runner').item.json.label] }"),
+    comment("Skriv start", "$('Tjek runner').item.json.number", "$('Tjek runner').item.json.comment"),
+    y=480)
 
-const q = Array.isArray(j.questions) ? j.questions.filter(Boolean) : [];
-const ready = j.ready === true && !j.spec.includes('[AFKLARES') && q.length === 0;
-const comment = [
-  MARK_REFINE,
-  '## 🤖 Forslag til specifikation',
-  `**Klar til godkendelse:** ${{ready ? '✅ ja' : '❌ ikke endnu'}}`,
-  `**Råd:** ${{j.advice || '-'}}`,
-  q.length ? '### Spørgsmål til dig\\n' + q.map((x, k) => `${{k + 1}}. ${{x}}`).join('\\n') : '',
-  '---',
-  j.spec,
-  '---',
-  '_Svar i en kommentar for at få en ny version, eller sæt labelen **Approved**, når du er tilfreds. AI-trinnet godkender aldrig selv._',
-].filter(Boolean).join('\\n\\n');
-return {{ json: {{ number: n, label: 'Ready for approval', comment }} }};
-"""
+# ------------------------------------------------------------------ 3. Følg pull requests
+w3 = WF("factoryTrackPR01", "Fabrik 3 – Følg pull requests (Your QA → Done)")
+t = w3.add(schedule(2))
+w3.chain(t,
+    http("Hent pull requests", "GET", f"{API}/pulls?state=all&sort=updated&direction=desc&per_page=50"),
+    http("Hent alle issues", "GET", ISSUES_ALL, execute_once=True),
+    code("Find ændringer", "track-find.js"),
+    patch_issue("Opdatér issue", "$json.number", "$json.patch"),
+    comment("Skriv status", "$('Find ændringer').item.json.number", "$('Find ændringer').item.json.comment"),
+)
 
-refine = workflow("factoryRefine001", "Fabrik 1 – Refine (Ideas → Ready for approval)", [
-    schedule(2),
-    github("Hent åbne issues", "GET", f"{API}/issues?state=open&per_page=100"),
-    github("Hent kommentarer", "GET", f"{API}/issues/comments?sort=created&direction=desc&per_page=100", execute_once=True),
-    code("Find opgaver", find_refine),
-    github("Sæt Refining", "PATCH", f"={API}/issues/{{{{ $json.number }}}}",
-           "={{ JSON.stringify({ labels: ['Refining'] }) }}"),
-    code("Byg prompt", build_prompt, each=True),
-    node(f"AI-trin ({MODEL})", "n8n-nodes-base.httpRequest", 4.2, {
-        "method": "POST", "url": OLLAMA, "sendBody": True, "specifyBody": "json",
-        "jsonBody": "={{ JSON.stringify($json.ollama) }}", "options": {"timeout": 900000}},
-        retryOnFail=True, maxTries=2, waitBetweenTries=5000),
-    code("Tjek svar", check_answer, each=True),
-    github("Skriv kommentar", "POST", f"={API}/issues/{{{{ $json.number }}}}/comments",
-           "={{ JSON.stringify({ body: $json.comment }) }}"),
-    github("Sæt label", "PATCH", f"={API}/issues/{{{{ $('Tjek svar').item.json.number }}}}",
-           "={{ JSON.stringify({ labels: [$('Tjek svar').item.json.label] }) }}"),
-])
+# ------------------------------------------------------------------ 4. Hent resultater fra runneren (basic B)
+w4 = WF("factoryResults01", "Fabrik 4 – Resultater fra runneren (→ Your QA / Waiting for you / Stuck)")
+t = w4.add(schedule(1))
+t = w4.chain(t,
+    http("Hent resultater", "GET", f"{RUNNER}/results", cred=RUNNER_CRED, tolerant=True, timeout=15000),
+    http("Hent åbne PR'er", "GET", f"{API}/pulls?state=open&per_page=50", execute_once=True),
+    code("Behandl resultater", "results-handle.js"),
+)
+# Gren 1 (først): åbn pull request, hvis opgaven ikke har en
+w4.chain(t,
+    code("Kun nye PR'er", "results-only-new-pr.js"),
+    http("Åbn pull request", "POST", f"{API}/pulls", "={{ JSON.stringify($json.pr) }}"),
+    y=120)
+# Gren 2: label, kommentar og kvittering til runneren
+w4.chain(t,
+    patch_issue("Sæt label", "$json.number", "$json.patch"),
+    comment("Skriv resultat", "$('Behandl resultater').item.json.number", "$('Behandl resultater').item.json.comment"),
+    http("Kvittér til runner", "POST", f"={RUNNER}/results/{{{{ $('Behandl resultater').item.json.number }}}}/ack",
+         cred=RUNNER_CRED),
+    y=480)
 
-# ---------------------------------------------------------------- 2. Start
-find_start = JS_CONST + """
-// Én opgave ad gangen: kun hvis intet er i Building eller Waiting for you.
-const issues = JSON.parse($('Hent åbne issues').first().json.data).filter((i) => !i.pull_request);
-const busy = issues.some((i) => labelsOf(i).includes('Building') || labelsOf(i).includes('Waiting for you'));
-if (busy) return [];
-const next = issues.filter((i) => labelsOf(i).includes('Approved')).sort((a, b) => a.number - b.number)[0];
-if (!next) return [];
-const n = next.number;
-const comment = [
-  MARK_START,
-  `## 🏭 Klar til at bygge (issue #${n})`,
-  'Basic A: start kodeagenten selv i repoet:',
-  '```sh',
-  'git checkout main && git pull',
-  `git checkout -b issue-${n}`,
-  `claude "Byg GitHub-issue #${n}. Læs det med: gh issue view ${n} --comments. Brug den seneste specifikation fra AI-trinnet og mine svar. Følg CLAUDE.md, og spørg mig, hvis noget er uklart."`,
-  '```',
-  'Når agenten er færdig:',
-  '```sh',
-  `git push -u origin issue-${n}`,
-  `gh pr create --fill --body "Closes #${n}"`,
-  '```',
-  'Fabrikken ser pull requesten og flytter opgaven til **Your QA**.',
-].join('\\n');
-return [{ json: { number: n, comment } }];
-"""
+# ------------------------------------------------------------------ 5. AI-review af pull requests (advanced)
+REVIEW_PROMPT = (ROOT / "factory/prompts/review-system-prompt.md").read_text(encoding="utf-8")
+w5 = WF("factoryReview001", f"Fabrik 5 – AI-review af pull requests ({MODEL})")
+t = w5.add(schedule(2))
+w5.chain(t,
+    http("Hent åbne PR'er", "GET", f"{API}/pulls?state=open&per_page=50"),
+    http("Hent kommentarer", "GET", COMMENTS, execute_once=True),
+    code("Find PR til review", "review-find.js"),
+    # Pladsholder først: den indeholder markøren og commit-id'et, så næste kørsel ikke tager samme PR.
+    comment("Skriv 'review i gang'", "$json.pr",
+            "'<!-- factory:review -->\\n## 🔎 AI-review af commit `' + $json.sha + '`\\n\\n⏳ Review i gang …'"),
+    http("Hent diff", "GET", f"={API}/pulls/{{{{ $('Find PR til review').item.json.pr }}}}",
+         accept="application/vnd.github.diff"),
+    code("Byg review-prompt", "review-prompt.js", each=True, SYSTEM=REVIEW_PROMPT, MODEL=MODEL),
+    {"name": f"AI-review ({MODEL})", "type": "n8n-nodes-base.httpRequest", "typeVersion": 4.2,
+     "parameters": {"method": "POST", "url": OLLAMA, "sendBody": True, "specifyBody": "json",
+                    "jsonBody": "={{ JSON.stringify($json.ollama) }}", "options": {"timeout": 1200000}},
+     "retryOnFail": True, "maxTries": 2, "waitBetweenTries": 5000},
+    code("Formatér review", "review-format.js", each=True, MODEL=MODEL),
+    http("Opdatér review på PR", "PATCH",
+         f"={API}/issues/comments/{{{{ JSON.parse($(\"Skriv 'review i gang'\").item.json.data).id }}}}",
+         "={{ JSON.stringify({ body: $json.comment }) }}"),
+)
 
-start = workflow("factoryStart0001", "Fabrik 2 – Start opgave (Approved → Building)", [
-    schedule(1),
-    github("Hent åbne issues", "GET", f"{API}/issues?state=open&per_page=100"),
-    code("Vælg næste opgave", find_start),
-    github("Sæt Building", "PATCH", f"={API}/issues/{{{{ $json.number }}}}",
-           "={{ JSON.stringify({ labels: ['Building'] }) }}"),
-    github("Skriv instruktion", "POST", f"={API}/issues/{{{{ $('Vælg næste opgave').item.json.number }}}}/comments",
-           "={{ JSON.stringify({ body: $('Vælg næste opgave').item.json.comment }) }}"),
-])
-
-# ---------------------------------------------------------------- 3. Følg pull requests
-find_pr = JS_CONST + """
-// Kobler pull requests til opgaver via branchnavnet issue-N.
-//  Building + åben PR (opdateret efter start)  -> Your QA
-//  Your QA + PR merget eller lukket             -> Done (issuet lukkes)
-//  issue lukket uden Done                       -> Done
-const prs = JSON.parse($('Hent pull requests').first().json.data);
-const issues = JSON.parse($('Hent alle issues').first().json.data).filter((i) => !i.pull_request);
-const comments = JSON.parse($('Hent kommentarer').first().json.data);
-const out = [];
-for (const i of issues) {
-  const labels = labelsOf(i);
-  if (labels.includes('Done')) continue;
-  const pr = prs.find((p) => p.head.ref === `issue-${i.number}`);
-  const starts = comments.filter((c) => issueNo(c) === i.number && c.body.includes(MARK_START))
-    .map((c) => c.created_at).sort();
-  const startTid = starts[starts.length - 1] || '';
-  if (i.state === 'closed') {
-    const note = pr && pr.merged_at ? `✅ PR #${pr.number} er merget. Opgaven er færdig.` : '🗑️ Issuet er lukket uden merge.';
-    out.push({ json: { number: i.number, patch: { labels: ['Done'] }, note } });
-  } else if (pr && pr.state === 'open' && labels.includes('Building') && pr.updated_at > startTid) {
-    out.push({ json: { number: i.number, patch: { labels: ['Your QA'] },
-      note: `🔍 PR #${pr.number} er klar til din review: ${pr.html_url}\\n\\nMerge den, luk den, eller send opgaven tilbage med en kommentar og labelen **Approved**.` } });
-  } else if (pr && pr.state === 'closed' && labels.includes('Your QA')) {
-    const note = pr.merged_at ? `✅ PR #${pr.number} er merget. Opgaven er færdig.` : `🗑️ PR #${pr.number} blev lukket uden merge.`;
-    out.push({ json: { number: i.number, patch: { labels: ['Done'], state: 'closed' }, note } });
-  }
-}
-return out;
-"""
-
-track = workflow("factoryTrackPR01", "Fabrik 3 – Følg pull requests (Your QA → Done)", [
-    schedule(2),
-    github("Hent pull requests", "GET", f"{API}/pulls?state=all&sort=updated&direction=desc&per_page=50"),
-    github("Hent alle issues", "GET", f"{API}/issues?state=all&per_page=100", execute_once=True),
-    github("Hent kommentarer", "GET", f"{API}/issues/comments?sort=created&direction=desc&per_page=100", execute_once=True),
-    code("Find ændringer", find_pr),
-    github("Opdatér issue", "PATCH", f"={API}/issues/{{{{ $json.number }}}}",
-           "={{ JSON.stringify($json.patch) }}"),
-    github("Skriv status", "POST", f"={API}/issues/{{{{ $('Find ændringer').item.json.number }}}}/comments",
-           "={{ JSON.stringify({ body: '" + MARK_PR + "\\n' + $('Find ændringer').item.json.note }) }}"),
-])
-
-for fname, wf in [("1-refine.json", refine), ("2-start.json", start), ("3-track-prs.json", track)]:
-    (OUT / fname).write_text(json.dumps(wf, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
-    print("skrev", fname, len(wf["nodes"]), "noder")
+for fname, wf in [("1-refine.json", w1), ("2-start.json", w2), ("3-track-prs.json", w3), ("4-results.json", w4),
+                  ("5-review.json", w5)]:
+    (OUT / fname).write_text(json.dumps(wf.json(), ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    print("skrev", fname, len(wf.nodes), "noder")
