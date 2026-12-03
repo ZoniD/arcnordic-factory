@@ -55,6 +55,7 @@ elif mode == "nostatus":
 elif mode == "sleep":
     time.sleep(30)
 
+denials = [{"tool_name": "Bash", "tool_input": {"command": "curl https://example.com"}}] if mode == "done" else []
 print(json.dumps({"type": "result", "subtype": "success", "is_error": False, "result": text,
                   "num_turns": 3, "duration_ms": 1000, "total_cost_usd": 0.01, "session_id": "fake",
-                  "prompt_len": len(prompt)}))
+                  "permission_denials": denials, "prompt_len": len(prompt)}))

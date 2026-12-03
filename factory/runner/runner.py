@@ -70,6 +70,13 @@ ALLOWED_TOOLS = [
     "Bash(git status:*)", "Bash(git diff:*)", "Bash(git log:*)", "Bash(git add:*)", "Bash(git commit:*)",
     "Bash(ls:*)", "Bash(cat:*)",
 ]
+# I containeren (advanced) er containeren selv sikkerhedsgrænsen: intet netværk ud over modellen og ingen
+# hemmeligheder. Derfor må agenten dér også bruge harmløse hjælpekommandoer. Uden dem afvises fx
+# `cd app && npm test 2>&1; echo $?` helt, fordi én del af kommandoen ikke er tilladt (set i issue #7).
+SANDBOX_EXTRA_TOOLS = [
+    "Bash(cd:*)", "Bash(echo:*)", "Bash(pwd)", "Bash(head:*)", "Bash(tail:*)", "Bash(grep:*)", "Bash(wc:*)",
+    "Bash(find:*)", "Bash(sort:*)", "Bash(npm run:*)", "Bash(npx:*)",
+]
 DISALLOWED_TOOLS = ["Bash(git push:*)", "Bash(gh:*)", "Bash(curl:*)", "Bash(rm -rf:*)", "WebFetch", "WebSearch"]
 
 # Labelen Flagged: agenten kan have fået testene til at bestå ved at ændre dem (eller CI/afhængigheder).
@@ -180,8 +187,9 @@ def sandbox_install() -> None:
 
 def agent_command(number: int) -> list[str]:
     # Prompten sendes på stdin (se run_agent), ikke som argument.
+    allowed = ALLOWED_TOOLS + (SANDBOX_EXTRA_TOOLS if AGENT_MODE == "docker" else [])
     args = ["-p", "--output-format", "json", "--permission-mode", "acceptEdits",
-            "--allowedTools", *ALLOWED_TOOLS, "--disallowedTools", *DISALLOWED_TOOLS]
+            "--allowedTools", *allowed, "--disallowedTools", *DISALLOWED_TOOLS]
     if AGENT_MODEL:
         args += ["--model", AGENT_MODEL]
     if AGENT_MODE == "docker":
@@ -288,6 +296,11 @@ def work(task: dict) -> None:
         log(f"#{number}: agent startet på {branch} (fra {res['base']})")
         text, meta, timed_out = run_agent(number, prompt_file, agent_log)
         res["agent"] = {k: meta.get(k) for k in ("num_turns", "duration_ms", "total_cost_usd", "session_id", "is_error")} if meta else None
+        if meta:
+            # Afviste kommandoer: viser hvor rettighederne var for stramme (eller agenten forsøgte noget forbudt).
+            denials = meta.get("permission_denials") or []
+            res["agent"]["denied"] = [str((d.get("tool_input") or {}).get("command") or d.get("tool_name"))[:200] for d in denials]
+            (LOG_DIR / f"{branch}-{stamp}-meta.json").write_text(json.dumps(meta, ensure_ascii=False, indent=2), encoding="utf-8")
         (LOG_DIR / f"{branch}-{stamp}-result.md").write_text(text, encoding="utf-8")
 
         # Commit det, agenten har lavet (også ved spørgsmål, så arbejdet ikke går tabt).
