@@ -163,29 +163,48 @@ def claude_bin() -> str:
     return found
 
 
-def agent_command() -> list[str]:
+SANDBOX_IMAGE = os.environ.get("SANDBOX_IMAGE", "arcnordic-factory-agent")
+SANDBOX_NETWORK = os.environ.get("SANDBOX_NETWORK", "factory-closed")
+
+
+def container_name(number: int) -> str:
+    return f"factory-agent-issue-{number}"
+
+
+def sandbox_install() -> None:
+    """Advanced: afhængighederne installeres af runneren, FØR agenten starter, i en container med netværk.
+    Selve agenten får bagefter kun adgang til modellen. (Linux-pakker, derfor ikke værtens npm ci.)"""
+    run(["docker", "run", "--rm", "-v", f"{REPO}:/work", "-w", "/work/app", SANDBOX_IMAGE,
+         "npm", "ci", "--no-audit", "--no-fund"], timeout=900)
+
+
+def agent_command(number: int) -> list[str]:
     # Prompten sendes på stdin (se run_agent), ikke som argument.
     args = ["-p", "--output-format", "json", "--permission-mode", "acceptEdits",
             "--allowedTools", *ALLOWED_TOOLS, "--disallowedTools", *DISALLOWED_TOOLS]
     if AGENT_MODEL:
         args += ["--model", AGENT_MODEL]
     if AGENT_MODE == "docker":
-        # Advanced: agenten kører i en container uden token og kun med adgang til modellen.
-        sandbox = os.environ.get("SANDBOX_IMAGE", "arcnordic-factory-agent")
-        network = os.environ.get("SANDBOX_NETWORK", "factory-closed")
-        return ["docker", "run", "--rm", "-i", "--network", network,
+        # Advanced: agenten kører i en container på et internt netværk. Den eneste vej ud er
+        # egress-proxyen, som kun tillader modellens API. Kun repoet er mountet; ingen GitHub-token,
+        # ingen SSH-nøgler. Den eneste hemmelighed er model-tokenet (CLAUDE_CODE_OAUTH_TOKEN).
+        return ["docker", "run", "--rm", "-i", "--name", container_name(number),
+                "--network", SANDBOX_NETWORK, "--memory", "4g", "--pids-limit", "512", "--cap-drop", "ALL",
+                "--security-opt", "no-new-privileges",
                 "-e", "HTTPS_PROXY=http://egress-proxy:3128", "-e", "HTTP_PROXY=http://egress-proxy:3128",
-                "-e", "CLAUDE_CODE_OAUTH_TOKEN",
-                "-v", f"{REPO}:/work", "-w", "/work", sandbox, "claude", *args]
+                "-e", "NO_PROXY=", "-e", "CLAUDE_CODE_OAUTH_TOKEN",
+                "-v", f"{REPO}:/work", "-w", "/work", SANDBOX_IMAGE, "claude", *args]
     agent = claude_bin()
     if agent.endswith(".py"):  # bruges af testene: en falsk agent skrevet i Python
         return [sys.executable, agent, *args]
     return [agent, *args]
 
 
-def run_agent(prompt_file: Path, log_file: Path) -> tuple[str, dict | None, bool]:
+def run_agent(number: int, prompt_file: Path, log_file: Path) -> tuple[str, dict | None, bool]:
     """Starter agenten. Returnerer (tekstsvar, json-metadata, timeout?)."""
-    cmd = agent_command()
+    if AGENT_MODE == "docker":
+        sandbox_install()
+    cmd = agent_command(number)
     prompt = prompt_file.read_text(encoding="utf-8")
     kwargs = {"creationflags": subprocess.CREATE_NEW_PROCESS_GROUP} if os.name == "nt" else {"start_new_session": True}
     env = dict(os.environ)
@@ -199,6 +218,8 @@ def run_agent(prompt_file: Path, log_file: Path) -> tuple[str, dict | None, bool
             stdout, _ = proc.communicate(input=prompt, timeout=TIMEOUT_S)
         except subprocess.TimeoutExpired:
             kill_tree(proc)
+            if AGENT_MODE == "docker":  # docker-klienten er dræbt; containeren skal også stoppes
+                subprocess.run(["docker", "rm", "-f", container_name(number)], capture_output=True)
             proc.communicate()
             return "", None, True
     try:
@@ -260,11 +281,12 @@ def work(task: dict) -> None:
     prompt_file = LOG_DIR / f"{branch}-{stamp}-prompt.md"
     agent_log = LOG_DIR / f"{branch}-{stamp}-agent.log"
     prompt_file.write_text(task["prompt"], encoding="utf-8")
-    res = {"number": number, "branch": branch, "title": task.get("title", ""), "started_at": now()}
+    res = {"number": number, "branch": branch, "title": task.get("title", ""), "started_at": now(),
+           "agent_mode": AGENT_MODE}
     try:
         res["base"] = prepare_branch(branch)
         log(f"#{number}: agent startet på {branch} (fra {res['base']})")
-        text, meta, timed_out = run_agent(prompt_file, agent_log)
+        text, meta, timed_out = run_agent(number, prompt_file, agent_log)
         res["agent"] = {k: meta.get(k) for k in ("num_turns", "duration_ms", "total_cost_usd", "session_id", "is_error")} if meta else None
         (LOG_DIR / f"{branch}-{stamp}-result.md").write_text(text, encoding="utf-8")
 

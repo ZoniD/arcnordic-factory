@@ -68,7 +68,8 @@ def schedule(minutes):
             "parameters": {"rule": {"interval": [{"field": "minutes", "minutesInterval": minutes}]}}}
 
 
-def http(name, method, url, body_expr=None, cred=GH_CRED, execute_once=False, tolerant=False, timeout=None):
+def http(name, method, url, body_expr=None, cred=GH_CRED, execute_once=False, tolerant=False, timeout=None,
+         accept="application/vnd.github+json"):
     """HTTP-kald. Svar hentes som tekst, så en liste ikke splittes i mange items; Code-noderne
     parser selv. tolerant=True: fejl (fx runner nede) sendes videre som data i stedet for at stoppe."""
     params = {"method": method, "url": url, "options": {
@@ -77,7 +78,7 @@ def http(name, method, url, body_expr=None, cred=GH_CRED, execute_once=False, to
         params.update({"authentication": "genericCredentialType", "genericAuthType": "httpHeaderAuth"})
     if cred is GH_CRED:
         params.update({"sendHeaders": True, "headerParameters": {"parameters": [
-            {"name": "Accept", "value": "application/vnd.github+json"},
+            {"name": "Accept", "value": accept},
             {"name": "X-GitHub-Api-Version", "value": "2022-11-28"}]}})
     if body_expr:
         params.update({"sendBody": True, "specifyBody": "json", "jsonBody": body_expr})
@@ -196,6 +197,31 @@ w4.chain(t,
          cred=RUNNER_CRED),
     y=480)
 
-for fname, wf in [("1-refine.json", w1), ("2-start.json", w2), ("3-track-prs.json", w3), ("4-results.json", w4)]:
+# ------------------------------------------------------------------ 5. AI-review af pull requests (advanced)
+REVIEW_PROMPT = (ROOT / "factory/prompts/review-system-prompt.md").read_text(encoding="utf-8")
+w5 = WF("factoryReview001", f"Fabrik 5 – AI-review af pull requests ({MODEL})")
+t = w5.add(schedule(2))
+w5.chain(t,
+    http("Hent åbne PR'er", "GET", f"{API}/pulls?state=open&per_page=50"),
+    http("Hent kommentarer", "GET", COMMENTS, execute_once=True),
+    code("Find PR til review", "review-find.js"),
+    # Pladsholder først: den indeholder markøren og commit-id'et, så næste kørsel ikke tager samme PR.
+    comment("Skriv 'review i gang'", "$json.pr",
+            "'<!-- factory:review -->\\n## 🔎 AI-review af commit `' + $json.sha + '`\\n\\n⏳ Review i gang …'"),
+    http("Hent diff", "GET", f"={API}/pulls/{{{{ $('Find PR til review').item.json.pr }}}}",
+         accept="application/vnd.github.diff"),
+    code("Byg review-prompt", "review-prompt.js", each=True, SYSTEM=REVIEW_PROMPT, MODEL=MODEL),
+    {"name": f"AI-review ({MODEL})", "type": "n8n-nodes-base.httpRequest", "typeVersion": 4.2,
+     "parameters": {"method": "POST", "url": OLLAMA, "sendBody": True, "specifyBody": "json",
+                    "jsonBody": "={{ JSON.stringify($json.ollama) }}", "options": {"timeout": 1200000}},
+     "retryOnFail": True, "maxTries": 2, "waitBetweenTries": 5000},
+    code("Formatér review", "review-format.js", each=True, MODEL=MODEL),
+    http("Opdatér review på PR", "PATCH",
+         f"={API}/issues/comments/{{{{ JSON.parse($(\"Skriv 'review i gang'\").item.json.data).id }}}}",
+         "={{ JSON.stringify({ body: $json.comment }) }}"),
+)
+
+for fname, wf in [("1-refine.json", w1), ("2-start.json", w2), ("3-track-prs.json", w3), ("4-results.json", w4),
+                  ("5-review.json", w5)]:
     (OUT / fname).write_text(json.dumps(wf.json(), ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
     print("skrev", fname, len(wf.nodes), "noder")

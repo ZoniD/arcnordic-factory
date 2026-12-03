@@ -1,0 +1,28 @@
+# Det lukkede netværk og egress-proxyen til agentens container (advanced).
+#   docker compose -f factory/sandbox/docker-compose.yml up -d --build
+# Agenten selv startes af runneren med `docker run --network factory-closed ...` (AGENT_MODE=docker).
+name: arcnordic-factory-sandbox
+
+services:
+  egress-proxy:
+    image: node:24-slim
+    command: ["node", "/proxy/proxy.mjs"]
+    volumes:
+      - ./proxy:/proxy:ro
+    environment:
+      ALLOW: api.anthropic.com
+    networks: [closed, egress]
+    restart: unless-stopped
+
+  # Bygges kun, så runneren kan bruge billedet. Startes ikke af compose.
+  agent-image:
+    build: .
+    image: arcnordic-factory-agent
+    profiles: [build-only]
+
+networks:
+  closed:
+    name: factory-closed
+    internal: true        # ingen vej til internettet, kun til proxyen
+  egress:
+    name: factory-egress
