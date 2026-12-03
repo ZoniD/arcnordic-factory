@@ -57,7 +57,7 @@ def main() -> None:
     for i in sorted(issues, key=lambda x: x["number"]):
         labels = {l["name"] for l in i["labels"]}
         cs = by_no.get(i["number"], [])
-        kinds = [m.group(1) for c in cs for m in [MARK.search(c["body"] or "")] if m]
+        kinds = [k for c in cs for k in MARK.findall(c["body"] or "")]  # alle markører, fx refine + refine-fejl
         if not (labels & FACTORY_LABELS) and not kinds:
             continue
         pr = next((p for p in prs if p["head"]["ref"] == f"issue-{i['number']}"), None)
