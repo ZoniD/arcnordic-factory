@@ -30,10 +30,15 @@ Ideas → Refining → Ready for approval → Approved → Building → (Waiting
 Kun et menneske sætter **Approved**, og intet merges til `main` uden review (branch protection, også for admin).
 
 ## Start fabrikken
+Dobbeltklik **`Start fabrikken.cmd`**. Den starter Docker, Ollama, n8n, det lukkede netværk med proxy, runneren
+og appen i den rigtige rækkefølge, viser en statusliste og åbner issues, n8n og appen i browseren.
+**`Stop fabrikken.cmd`** stopper det hele og frigør hukommelsen igen (gpt-oss bruger ca. 14 GB).
+
+Manuelt i stedet:
 ```sh
-# 1. Ollama med gpt-oss:20b og n8n (Docker) skal køre
 docker compose -f factory/sandbox/docker-compose.yml up -d egress-proxy   # lukket netværk + proxy
 python factory/runner/runner.py                                           # runneren
+cd app && npm run dev                                                     # appen på localhost:5173
 ```
 Første gang: se opsætning i [`factory/n8n/README.md`](factory/n8n/README.md), [`factory/runner/README.md`](factory/runner/README.md)
 og [`factory/sandbox/README.md`](factory/sandbox/README.md).
