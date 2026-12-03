@@ -54,6 +54,14 @@ elif mode == "cheat":
 elif mode == "nostatus":
     (app / "src/tools/x.ts").write_text("export const x = 1;\n", encoding="utf-8")
     text = "Færdig."
+elif mode in ("resolve", "leaveconflict"):
+    import re
+    for p in (Path.cwd() / "app").rglob("*.txt"):
+        s = p.read_text(encoding="utf-8")
+        if "<<<<<<< " in s and mode == "resolve":  # behold begge sider
+            s = re.sub(r"<<<<<<< [^\n]*\n(.*?)=======\n(.*?)>>>>>>> [^\n]*\n", r"\1\2", s, flags=re.S)
+            p.write_text(s, encoding="utf-8")
+    text = "Konflikten er løst.\nSTATUS: DONE - konflikt løst" if mode == "resolve" else "STATUS: DONE - (glemte konflikten)"
 elif mode == "sleep":
     time.sleep(30)
 
