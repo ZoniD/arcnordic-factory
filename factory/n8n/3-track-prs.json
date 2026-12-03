@@ -4,6 +4,9 @@
   "active": false,
   "nodes": [
     {
+      "name": "Hvert 2. minut",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
       "parameters": {
         "rule": {
           "interval": [
@@ -14,19 +17,73 @@
           ]
         }
       },
-      "name": "Hvert 2. minut",
-      "type": "n8n-nodes-base.scheduleTrigger",
-      "typeVersion": 1.2,
+      "position": [
+        0,
+        300
+      ],
+      "id": "c927ddfd-fc96-8fe8-4416-e7b4300daa12"
+    },
+    {
+      "name": "Hent pull requests",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "parameters": {
+        "method": "GET",
+        "url": "https://api.github.com/repos/ZoniD/arcnordic-factory/pulls?state=all&sort=updated&direction=desc&per_page=50",
+        "options": {
+          "response": {
+            "response": {
+              "responseFormat": "text",
+              "outputPropertyName": "data"
+            }
+          }
+        },
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Accept",
+              "value": "application/vnd.github+json"
+            },
+            {
+              "name": "X-GitHub-Api-Version",
+              "value": "2022-11-28"
+            }
+          ]
+        }
+      },
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "ghFactoryCred001",
+          "name": "GitHub arcnordic-factory"
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 3000,
       "position": [
         240,
         300
       ],
-      "id": "fe8c1857-2e71-e1eb-a8a9-35782742053e"
+      "id": "79e0a4d7-c6ef-852a-a5fa-d96b15845668"
     },
     {
+      "name": "Hent alle issues",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
       "parameters": {
         "method": "GET",
-        "url": "https://api.github.com/repos/ZoniD/arcnordic-factory/pulls?state=all&sort=updated&direction=desc&per_page=50",
+        "url": "https://api.github.com/repos/ZoniD/arcnordic-factory/issues?state=all&per_page=100",
+        "options": {
+          "response": {
+            "response": {
+              "responseFormat": "text",
+              "outputPropertyName": "data"
+            }
+          }
+        },
         "authentication": "genericCredentialType",
         "genericAuthType": "httpHeaderAuth",
         "sendHeaders": true,
@@ -41,145 +98,52 @@
               "value": "2022-11-28"
             }
           ]
-        },
-        "options": {
-          "response": {
-            "response": {
-              "responseFormat": "text",
-              "outputPropertyName": "data"
-            }
-          }
         }
       },
-      "name": "Hent pull requests",
-      "type": "n8n-nodes-base.httpRequest",
-      "typeVersion": 4.2,
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "ghFactoryCred001",
+          "name": "GitHub arcnordic-factory"
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 3000,
+      "executeOnce": true,
       "position": [
         480,
         300
       ],
-      "id": "2c8c4c83-e0a7-5f11-dcfd-704aef70af94",
-      "credentials": {
-        "httpHeaderAuth": {
-          "id": "ghFactoryCred001",
-          "name": "GitHub arcnordic-factory"
-        }
-      },
-      "retryOnFail": true,
-      "maxTries": 3,
-      "waitBetweenTries": 3000
+      "id": "8f24eec7-04f7-0f8c-d07b-410862efe559"
     },
     {
+      "name": "Find ændringer",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
       "parameters": {
-        "method": "GET",
-        "url": "https://api.github.com/repos/ZoniD/arcnordic-factory/issues?state=all&per_page=100",
-        "authentication": "genericCredentialType",
-        "genericAuthType": "httpHeaderAuth",
-        "sendHeaders": true,
-        "headerParameters": {
-          "parameters": [
-            {
-              "name": "Accept",
-              "value": "application/vnd.github+json"
-            },
-            {
-              "name": "X-GitHub-Api-Version",
-              "value": "2022-11-28"
-            }
-          ]
-        },
-        "options": {
-          "response": {
-            "response": {
-              "responseFormat": "text",
-              "outputPropertyName": "data"
-            }
-          }
-        }
+        "jsCode": "// ---- fælles hjælpere (build.py sætter dem ind øverst i hver Code-node) ----\nconst OWNER = \"ZoniD\";\nconst MARK = (kind) => `<!-- factory:${kind} -->`;\nconst FACTORY_LABELS = ['Ideas', 'Refining', 'Ready for approval', 'Approved', 'Building', 'Waiting for you', 'Stuck', 'Your QA', 'Done'];\nconst isFactory = (c) => /<!-- factory:[a-z-]+ -->/.test(c.body || '');\n// Repoet er offentligt: kun ejerens issues og kommentarer må styre fabrikken.\nconst isOwner = (x) => !!(x && x.user && x.user.login === OWNER);\nconst isHuman = (c) => isOwner(c) && !isFactory(c);\nconst stripMarks = (s) => (s || '').replace(/<!-- factory:[a-z-]+ -->\\n?/g, '').trim();\nconst labelsOf = (i) => (i.labels || []).map((l) => (typeof l === 'string' ? l : l.name));\nconst issueNo = (c) => Number(String(c.issue_url).split('/').pop());\nconst parseData = (name) => { const d = $(name).first().json.data; return typeof d === 'string' ? JSON.parse(d) : (d || []); };\nconst byIssue = (comments) => {\n  const m = {};\n  for (const c of comments) (m[issueNo(c)] ??= []).push(c);\n  for (const k in m) m[k].sort((a, b) => a.created_at.localeCompare(b.created_at));\n  return m;\n};\nconst fill = (tpl, values) => tpl.replace(/\\{\\{([A-Z]+)\\}\\}/g, (all, key) => (key in values ? String(values[key]) : all));\n// ---- slut på fælles hjælpere ----\n\n// Følger pull requests og lukkede issues (koblet via branchen issue-N):\n//  Your QA + PR merget/lukket -> Done (issuet lukkes)\n//  fabriksopgave lukket       -> Done\n// Labelen Flagged bevares, så den kan tælles i metrics.\nconst prs = parseData('Hent pull requests');\nconst issues = parseData('Hent alle issues').filter((i) => !i.pull_request);\nconst out = [];\nfor (const i of issues) {\n  const labels = labelsOf(i);\n  if (labels.includes('Done') || !labels.some((l) => FACTORY_LABELS.includes(l))) continue;\n  const keep = labels.filter((l) => l === 'Flagged');\n  const pr = prs.find((p) => p.head.ref === `issue-${i.number}`);\n  if (i.state === 'closed') {\n    const txt = pr && pr.merged_at ? `✅ PR #${pr.number} er merget. Opgaven er færdig.` : '🗑️ Issuet er lukket uden merge.';\n    out.push({ json: { number: i.number, patch: { labels: ['Done', ...keep] }, comment: `${MARK('pr')}\\n${txt}` } });\n  } else if (pr && pr.state === 'closed' && labels.includes('Your QA')) {\n    const txt = pr.merged_at ? `✅ PR #${pr.number} er merget. Opgaven er færdig.` : `🗑️ PR #${pr.number} blev lukket uden merge.`;\n    out.push({ json: { number: i.number, comment: `${MARK('pr')}\\n${txt}`,\n      patch: { labels: ['Done', ...keep], state: 'closed', state_reason: pr.merged_at ? 'completed' : 'not_planned' } } });\n  }\n}\nreturn out;"
       },
-      "name": "Hent alle issues",
-      "type": "n8n-nodes-base.httpRequest",
-      "typeVersion": 4.2,
       "position": [
         720,
         300
       ],
-      "id": "3777ebba-37de-3dc4-1db2-bb5ef885f87d",
-      "credentials": {
-        "httpHeaderAuth": {
-          "id": "ghFactoryCred001",
-          "name": "GitHub arcnordic-factory"
-        }
-      },
-      "retryOnFail": true,
-      "maxTries": 3,
-      "waitBetweenTries": 3000,
-      "executeOnce": true
+      "id": "93289b0c-20aa-32c5-48a7-d2d184f5b81a"
     },
     {
-      "parameters": {
-        "method": "GET",
-        "url": "https://api.github.com/repos/ZoniD/arcnordic-factory/issues/comments?sort=created&direction=desc&per_page=100",
-        "authentication": "genericCredentialType",
-        "genericAuthType": "httpHeaderAuth",
-        "sendHeaders": true,
-        "headerParameters": {
-          "parameters": [
-            {
-              "name": "Accept",
-              "value": "application/vnd.github+json"
-            },
-            {
-              "name": "X-GitHub-Api-Version",
-              "value": "2022-11-28"
-            }
-          ]
-        },
-        "options": {
-          "response": {
-            "response": {
-              "responseFormat": "text",
-              "outputPropertyName": "data"
-            }
-          }
-        }
-      },
-      "name": "Hent kommentarer",
+      "name": "Opdatér issue",
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
-      "position": [
-        960,
-        300
-      ],
-      "id": "6793cb80-a423-03ff-364f-19ebd847c98b",
-      "credentials": {
-        "httpHeaderAuth": {
-          "id": "ghFactoryCred001",
-          "name": "GitHub arcnordic-factory"
-        }
-      },
-      "retryOnFail": true,
-      "maxTries": 3,
-      "waitBetweenTries": 3000,
-      "executeOnce": true
-    },
-    {
-      "parameters": {
-        "jsCode": "const MARK_REFINE = \"<!-- factory:refine -->\";\nconst MARK_FAIL = \"<!-- factory:refine-fejl -->\";\nconst MARK_START = \"<!-- factory:start -->\";\nconst MARK_PR = \"<!-- factory:pr -->\";\nconst labelsOf = (i) => i.labels.map((l) => l.name);\nconst issueNo = (c) => Number(c.issue_url.split('/').pop());\n\n// Kobler pull requests til opgaver via branchnavnet issue-N.\n//  Building + åben PR (opdateret efter start)  -> Your QA\n//  Your QA + PR merget eller lukket             -> Done (issuet lukkes)\n//  issue lukket uden Done                       -> Done\nconst prs = JSON.parse($('Hent pull requests').first().json.data);\nconst issues = JSON.parse($('Hent alle issues').first().json.data).filter((i) => !i.pull_request);\nconst comments = JSON.parse($('Hent kommentarer').first().json.data);\nconst out = [];\nfor (const i of issues) {\n  const labels = labelsOf(i);\n  if (labels.includes('Done')) continue;\n  const pr = prs.find((p) => p.head.ref === `issue-${i.number}`);\n  const starts = comments.filter((c) => issueNo(c) === i.number && c.body.includes(MARK_START))\n    .map((c) => c.created_at).sort();\n  const startTid = starts[starts.length - 1] || '';\n  if (i.state === 'closed') {\n    const note = pr && pr.merged_at ? `✅ PR #${pr.number} er merget. Opgaven er færdig.` : '🗑️ Issuet er lukket uden merge.';\n    out.push({ json: { number: i.number, patch: { labels: ['Done'] }, note } });\n  } else if (pr && pr.state === 'open' && labels.includes('Building') && pr.updated_at > startTid) {\n    out.push({ json: { number: i.number, patch: { labels: ['Your QA'] },\n      note: `🔍 PR #${pr.number} er klar til din review: ${pr.html_url}\\n\\nMerge den, luk den, eller send opgaven tilbage med en kommentar og labelen **Approved**.` } });\n  } else if (pr && pr.state === 'closed' && labels.includes('Your QA')) {\n    const note = pr.merged_at ? `✅ PR #${pr.number} er merget. Opgaven er færdig.` : `🗑️ PR #${pr.number} blev lukket uden merge.`;\n    out.push({ json: { number: i.number, patch: { labels: ['Done'], state: 'closed' }, note } });\n  }\n}\nreturn out;"
-      },
-      "name": "Find ændringer",
-      "type": "n8n-nodes-base.code",
-      "typeVersion": 2,
-      "position": [
-        1200,
-        300
-      ],
-      "id": "bf0d382b-52f9-9119-2c9e-7a0d32309ce0"
-    },
-    {
       "parameters": {
         "method": "PATCH",
         "url": "=https://api.github.com/repos/ZoniD/arcnordic-factory/issues/{{ $json.number }}",
+        "options": {
+          "response": {
+            "response": {
+              "responseFormat": "text",
+              "outputPropertyName": "data"
+            }
+          }
+        },
         "authentication": "genericCredentialType",
         "genericAuthType": "httpHeaderAuth",
         "sendHeaders": true,
@@ -194,27 +158,11 @@
               "value": "2022-11-28"
             }
           ]
-        },
-        "options": {
-          "response": {
-            "response": {
-              "responseFormat": "text",
-              "outputPropertyName": "data"
-            }
-          }
         },
         "sendBody": true,
         "specifyBody": "json",
         "jsonBody": "={{ JSON.stringify($json.patch) }}"
       },
-      "name": "Opdatér issue",
-      "type": "n8n-nodes-base.httpRequest",
-      "typeVersion": 4.2,
-      "position": [
-        1440,
-        300
-      ],
-      "id": "aedf7799-dd07-e05e-292b-7d44816949f5",
       "credentials": {
         "httpHeaderAuth": {
           "id": "ghFactoryCred001",
@@ -223,12 +171,28 @@
       },
       "retryOnFail": true,
       "maxTries": 3,
-      "waitBetweenTries": 3000
+      "waitBetweenTries": 3000,
+      "position": [
+        960,
+        300
+      ],
+      "id": "9b100c43-3955-23c9-b29e-e1008e490a46"
     },
     {
+      "name": "Skriv status",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
       "parameters": {
         "method": "POST",
         "url": "=https://api.github.com/repos/ZoniD/arcnordic-factory/issues/{{ $('Find ændringer').item.json.number }}/comments",
+        "options": {
+          "response": {
+            "response": {
+              "responseFormat": "text",
+              "outputPropertyName": "data"
+            }
+          }
+        },
         "authentication": "genericCredentialType",
         "genericAuthType": "httpHeaderAuth",
         "sendHeaders": true,
@@ -244,26 +208,10 @@
             }
           ]
         },
-        "options": {
-          "response": {
-            "response": {
-              "responseFormat": "text",
-              "outputPropertyName": "data"
-            }
-          }
-        },
         "sendBody": true,
         "specifyBody": "json",
-        "jsonBody": "={{ JSON.stringify({ body: '<!-- factory:pr -->\\n' + $('Find ændringer').item.json.note }) }}"
+        "jsonBody": "={{ JSON.stringify({ body: $('Find ændringer').item.json.comment }) }}"
       },
-      "name": "Skriv status",
-      "type": "n8n-nodes-base.httpRequest",
-      "typeVersion": 4.2,
-      "position": [
-        1680,
-        300
-      ],
-      "id": "685b0c58-4615-5d39-804f-dfc3f8d7f0e7",
       "credentials": {
         "httpHeaderAuth": {
           "id": "ghFactoryCred001",
@@ -272,7 +220,12 @@
       },
       "retryOnFail": true,
       "maxTries": 3,
-      "waitBetweenTries": 3000
+      "waitBetweenTries": 3000,
+      "position": [
+        1200,
+        300
+      ],
+      "id": "19e1b8eb-6a03-34b0-9b9e-56add60099b6"
     }
   ],
   "connections": {
@@ -299,17 +252,6 @@
       ]
     },
     "Hent alle issues": {
-      "main": [
-        [
-          {
-            "node": "Hent kommentarer",
-            "type": "main",
-            "index": 0
-          }
-        ]
-      ]
-    },
-    "Hent kommentarer": {
       "main": [
         [
           {
@@ -343,10 +285,12 @@
       ]
     }
   },
+  "pinData": {},
+  "tags": [],
   "settings": {
     "executionOrder": "v1",
-    "timezone": "Europe/Copenhagen"
-  },
-  "pinData": {},
-  "tags": []
+    "timezone": "Europe/Copenhagen",
+    "saveDataSuccessExecution": "all",
+    "saveDataErrorExecution": "all"
+  }
 }

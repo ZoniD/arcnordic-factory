@@ -11,3 +11,19 @@ jobs:
       - run: npm ci
       - run: npm test
       - run: npm run build
+  factory:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - name: Workflow-JSON er bygget fra kilden
+        run: python factory/n8n/build.py && git diff --exit-code factory/n8n/*.json
+      - name: Logik i n8n Code-noder
+        run: node factory/n8n/test/run-tests.mjs
+      - name: Runner med falsk agent
+        run: |
+          git config --global user.name ci && git config --global user.email ci@example.invalid
+          python -m unittest discover -s factory/runner/tests -v
