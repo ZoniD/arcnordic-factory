@@ -3,6 +3,7 @@
   --roed-moerk: #8a0d18;
   --roed-lys: #fbe9ea;
   --hvid: #ffffff;
+  --flade: #ffffff;
   --tekst: #222222;
   --graa: #f4f4f5;
   --kant: #c9c9cf;
@@ -12,13 +13,21 @@
   --radius: 10px;
   --skygge: 0 1px 3px rgba(0,0,0,0.08), 0 4px 12px rgba(0,0,0,0.06);
 }
+body.dark-theme {
+  --roed-lys: #3a1519;
+  --flade: #1e1e22;
+  --tekst: #ececf0;
+  --graa: #121214;
+  --kant: #4a4a52;
+  --skygge: 0 1px 3px rgba(0,0,0,0.5), 0 4px 12px rgba(0,0,0,0.4);
+}
 *, *::before, *::after { box-sizing: border-box; }
 body { margin: 0; background: var(--graa); font-family: system-ui; color: var(--tekst); }
 body, input, select, button, table { font-family: system-ui; color: var(--tekst); }
-.topbar { background: var(--roed); padding: var(--afstand-m) var(--afstand-l); box-shadow: var(--skygge); }
+.topbar { display: flex; align-items: center; justify-content: space-between; gap: var(--afstand-m); background: var(--roed); padding: var(--afstand-m) var(--afstand-l); box-shadow: var(--skygge); }
 .topbar h1 { margin: 0; color: var(--hvid); font-size: 1.5rem; }
 .app { max-width: 1000px; margin: 0 auto; padding: var(--afstand-m) var(--afstand-l); }
-.kort { background: var(--hvid); border-radius: var(--radius); box-shadow: var(--skygge); padding: var(--afstand-m) var(--afstand-l); margin: var(--afstand-m) 0; }
+.kort { background: var(--flade); border-radius: var(--radius); box-shadow: var(--skygge); padding: var(--afstand-m) var(--afstand-l); margin: var(--afstand-m) 0; }
 .kort h2 { margin: 0 0 var(--afstand-m); padding-bottom: var(--afstand-s); border-bottom: 1px solid var(--roed); }
 .filtre { display: flex; flex-wrap: wrap; gap: var(--afstand-m); margin-bottom: var(--afstand-m); }
 .rum { display: flex; flex-wrap: wrap; gap: var(--afstand-s); margin-bottom: var(--afstand-s); }
@@ -30,7 +39,7 @@ body, input, select, button, table { font-family: system-ui; color: var(--tekst)
 .tabel tbody tr:hover { background: var(--roed-lys); }
 .knap { background: var(--roed); color: var(--hvid); border: 0; border-radius: var(--radius); padding: var(--afstand-s) var(--afstand-m); cursor: pointer; }
 .knap:hover { background: var(--roed-moerk); }
-.felt { border: 1px solid var(--kant); border-radius: var(--radius); padding: var(--afstand-s); background: var(--hvid); }
+.felt { border: 1px solid var(--kant); border-radius: var(--radius); padding: var(--afstand-s); background: var(--flade); }
 .felt:focus { outline: 2px solid var(--roed); outline-offset: 1px; }
 .fejl { color: var(--roed); }
 .tjekliste { list-style: none; margin: 0; padding: 0; }

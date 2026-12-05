@@ -3,11 +3,13 @@ import { Arealberegner } from "./tools/areal/Arealberegner";
 import { sager } from "./data/sager";
 import { Sagsoversigt } from "./components/Sagsoversigt";
 import { Statistik } from "./components/Statistik";
+import { Temaknap } from "./components/Temaknap";
 export function App() {
   return (
     <>
       <header className="topbar">
         <h1>Fiktiv Rådgivning A/S – Byggeværktøjer</h1>
+        <Temaknap />
       </header>
       <main className="app">
         <p>Fiktiv demo. Alle data og regler er opdigtede og må ikke bruges fagligt.</p>
