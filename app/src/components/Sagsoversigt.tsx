@@ -2,10 +2,10 @@ import { Fragment, useState } from "react";
 import { Tjekliste } from "./Tjekliste";
 import { togglePunkt } from "../data/tjekliste";
 import { SAGSTYPER, STATUSSER, type Byggesag } from "../data/sager";
-import { filtrerSager, formaterDeadline, sorterSager, type FilterCriteria } from "../sagsoversigt";
+import { filtrerSager, formaterDeadline, sorterSager, TOMME_FILTRE, type FilterCriteria } from "../sagsoversigt";
 
 export function Sagsoversigt({ sager }: { sager: readonly Byggesag[] }) {
-  const [criteria, setCriteria] = useState<FilterCriteria>({ status: "", type: "", soeg: "" });
+  const [criteria, setCriteria] = useState<FilterCriteria>({ ...TOMME_FILTRE });
   const [aabne, setAabne] = useState<ReadonlySet<string>>(new Set());
   const synlige = sorterSager(filtrerSager(sager, criteria));
   return (
@@ -44,7 +44,10 @@ export function Sagsoversigt({ sager }: { sager: readonly Byggesag[] }) {
             value={criteria.soeg ?? ""}
             onChange={(e) => setCriteria({ ...criteria, soeg: e.target.value })}
           />
-        </label>
+        </label>{" "}
+        <button className="knap" type="button" onClick={() => setCriteria({ ...TOMME_FILTRE })}>
+          Nulstil filtre
+        </button>
       </div>
       {synlige.length === 0 ? (
         <p>Ingen sager.</p>

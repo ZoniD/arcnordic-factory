@@ -13,6 +13,9 @@ export interface FilterCriteria {
   soeg?: string;
 }
 
+/** Tomme filtre: ingen filter er aktivt. */
+export const TOMME_FILTRE: FilterCriteria = { status: "", type: "", soeg: "" };
+
 /** Returnerer sager, der matcher alle angivne kriterier. Tomme/udefinerede kriterier ignoreres. Muterer ikke input. */
 export function filtrerSager(sager: readonly Byggesag[], criteria: FilterCriteria): Byggesag[] {
   const { status, type, soeg } = criteria;
