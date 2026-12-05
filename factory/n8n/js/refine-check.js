@@ -25,8 +25,14 @@ if (!fejl) {
 if (fejl) return { json: { number: n, label: 'Ideas',
   comment: `${MARK('refine')}\n${MARK('refine-fejl')}\n⚠️ AI-trinnet gav et ugyldigt svar (${fejl}). Fabrikken prøver igen (højst 3 gange).` } };
 
-const q = Array.isArray(j.questions) ? j.questions.filter(Boolean) : [];
-const ready = j.ready === true && !spec.includes('[AFKLARES') && q.length === 0;
+// Mennesket skal ikke kende koden. Spørgsmål om filer, komponenter og kode fjernes, og det samme gør
+// [AFKLARES] om dem. Kodeagenten kan se repoet og finder det selv.
+const TEKNISK = /\b(fil(?:en|er|navn\w*)?|files?|mappe\w*|folder|komponent\w*|component\w*|kode\w*|code|placering\w*|location|tsx?|jsx?|css|repo\w*)\b/i;
+const q = (Array.isArray(j.questions) ? j.questions.filter(Boolean) : []).filter((x) => !TEKNISK.test(x));
+spec = spec.replace(/\[AFKLARES:([^\]]*)\]/g, (m, s) => (TEKNISK.test(s) ? 'Filer: kodeagenten finder dem selv.' : m));
+// "L" betyder stor. gpt-oss skriver nogle gange "L (lille)".
+spec = spec.replace(/^(## Størrelse\s*\n\s*)L\s*\(lille\)/m, '$1S (lille)');
+const ready = !spec.includes('[AFKLARES') && q.length === 0 && (j.ready === true || q.length < (j.questions || []).length);
 const comment = [
   MARK('refine'),
   '## 🤖 Forslag til specifikation',
