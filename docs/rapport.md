@@ -1,7 +1,19 @@
-# ARCnordic-fabrikken
+<div class="forside">
+<div class="fs-fag">AI-Agenter · Efterår 2026 · Afsluttende projekt</div>
+<div class="fs-titel">ARCnordic-fabrikken</div>
+<div class="fs-under">En lille softwarefabrik: fra GitHub-issue til gennemgået pull request</div>
+<div class="fs-streg"></div>
+<table class="fs-info">
+<tr><td>Navn</td><td>Deniz Bardakci</td></tr>
+<tr><td>E-mail</td><td>deba0001@stud.ek.dk</td></tr>
+<tr><td>Fag</td><td>AI-Agenter, efterår 2026</td></tr>
+<tr><td>Uddannelse</td><td>Datamatiker, Erhvervsakademi København (EK)</td></tr>
+<tr><td>Repository</td><td>https://github.com/ZoniD/arcnordic-factory</td></tr>
+<tr><td>Afleveret</td><td>December 2026</td></tr>
+</table>
+</div>
 
-En lille softwarefabrik: fra GitHub-issue til gennemgået pull request  
-AI-Agenter E2026 · Afsluttende projekt · Navn: ____________ · Repo: https://github.com/ZoniD/arcnordic-factory
+# ARCnordic-fabrikken
 
 Idéen med projektet er, at jeg kun skal gøre det, et menneske er bedst til: beskrive hvad jeg vil have, svare på spørgsmål,
 godkende og tjekke resultatet. Resten klarer fabrikken. Jeg skriver en grov opgave som et issue på GitHub, en sprogmodel

@@ -20,6 +20,17 @@ blockquote { margin: 6px 0; padding: 4px 10px; border-left: 3px solid #b3261e; b
 blockquote p { margin: 2px 0; }
 .mermaid { text-align: center; margin: 4px 0 8px; } .mermaid svg { max-height: 62mm; max-width: 100%; }
 a { color: #1a1a1a; text-decoration: none; }
+@page { @bottom-right { content: counter(page); font-family: Calibri, Arial, sans-serif; font-size: 9pt; color: #777; } }
+@page :first { @bottom-right { content: none; } }
+.forside { height: 255mm; display: flex; flex-direction: column; justify-content: center; break-after: page; padding: 0 8mm; }
+.fs-fag { font-size: 11pt; letter-spacing: .08em; text-transform: uppercase; color: #b3261e; font-weight: 600; }
+.fs-titel { font-size: 34pt; font-weight: 700; color: #1a1a1a; margin: 10px 0 6px; line-height: 1.1; }
+.fs-under { font-size: 15pt; color: #444; }
+.fs-streg { width: 70mm; height: 4px; background: #b3261e; margin: 22px 0 26px; }
+table.fs-info { width: auto; font-size: 11pt; border: 0; margin: 0; }
+table.fs-info td { border: 0; padding: 4px 22px 4px 0; }
+table.fs-info td:first-child { color: #777; }
+.forside + h1 { display: none; }
 </style></head><body><div id="c"></div>
 <script>
 const md = __MD__;
