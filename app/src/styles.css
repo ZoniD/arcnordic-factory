@@ -34,3 +34,11 @@ body, input, select, button, table { font-family: system-ui; color: var(--tekst)
 .felt:focus { outline: 2px solid var(--roed); outline-offset: 1px; }
 .fejl { color: var(--roed); }
 .tjekliste { list-style: none; margin: 0; padding: 0; }
+.print-visning { display: none; }
+@media print {
+  body * { visibility: hidden; }
+  .print-visning, .print-visning * { visibility: visible; }
+  .print-visning { display: block; position: absolute; left: 0; top: 0; width: 100%; color: #000; background: #fff; }
+  .print-tjekliste { list-style: none; margin: 0; padding: 0; }
+  @page { margin: 20mm; }
+}
