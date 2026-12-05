@@ -12,7 +12,7 @@ Kodeagenten får altid de samme afsnit i samme rækkefølge.
 
 ## Område
 Mappe: app/ | factory/
-Filer der sandsynligvis berøres: <liste eller "ukendt">
+Filer: kodeagenten finder dem selv (skriv kun filer, hvis mennesket har nævnt dem)
 
 ## Afhænger af
 <#issue-numre der skal være Done først, eller "ingen">
@@ -38,7 +38,7 @@ Filer der sandsynligvis berøres: <liste eller "ukendt">
 - <Hvad opgaven ikke skal>
 
 ## Størrelse
-S | M | L   (L skal deles op før godkendelse)
+S (lille) | M (mellem) | L (stor, skal deles op før godkendelse)
 ```
 
 ## Designvalg (til rapporten)

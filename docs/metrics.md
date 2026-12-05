@@ -1,21 +1,21 @@
 # Fabrikkens metrics
-_Genereret 2026-12-03 13:58 med `python factory/metrics.py`._
+_Genereret 2026-12-05 13:07 med `python factory/metrics.py`._
 
 ## Opsummering
 
 | Måling | Værdi |
 |---|---|
-| opgaver i alt (uden tests) | 10 |
-| bygget af agenten | 7 |
-| merget | 7 |
-| merget i første kørsel | 4 |
-| AI-spec-runder i alt | 12 |
+| opgaver i alt (uden tests) | 13 |
+| bygget af agenten | 12 |
+| merget | 12 |
+| merget i første kørsel | 7 |
+| AI-spec-runder i alt | 20 |
 | ugyldige AI-svar (refine) | 1 |
-| spørgsmål fra agenten | 1 |
-| stuck | 0 |
+| spørgsmål fra agenten | 2 |
+| stuck | 4 |
 | flagged | 0 |
-| agent-minutter i alt | 39 |
-| API-pris i alt (USD, kun til sammenligning) | 1.19 |
+| agent-minutter i alt | 52 |
+| API-pris i alt (USD, kun til sammenligning) | 2.26 |
 
 ## Pr. opgave
 
@@ -29,9 +29,12 @@ _Genereret 2026-12-03 13:58 med `python factory/metrics.py`._
 | 13 | Arealberegner | merget | 1 |  | 2 | 2 |  |  |  |  | 7 | 27 | 0.22 | 3 | 4.2 | 1.2 |  |
 | 14 | Tjekliste pr. sag | merget | 2 |  | 1 | 1 |  |  |  | ✓ | 3 | 18 | 0.15 | 3 | 4.2 | 1.6 |  |
 | 15 | Deadline-advarsler | merget | 1 |  | 1 | 1 |  |  |  | ✓ | 8 | 11 | 0.09 | 1 | 8.2 | 1.5 |  |
-| 16 | Gem og indlæs tjeklister | Ready for approval | 1 |  |  |  |  |  |  |  |  |  |  |  |  |  |  |
-| 17 | Udskriv sag og tjekliste | Ready for approval | 1 |  |  |  |  |  |  |  |  |  |  |  |  |  |  |
+| 16 | Gem og indlæs tjeklister | merget | 1 |  |  | 1 |  |  |  | ✓ | 1 | 15 | 0.14 | 2 | 2.2 | 48.4 | anbefal merge |
+| 17 | Udskriv sag og tjekliste | merget | 1 |  | 1 | 2 | 1 |  |  |  | 3 | 31 | 0.27 | 2 | 1.2 | 48.6 | send tilbage |
 | 18 | Statistik over sager | merget | 1 |  | 1 | 1 |  |  |  | ✓ | 2 | 17 | 0.11 | 2 | 2.2 | 1.5 |  |
-| 19 | Mørkt og lyst tema | Ready for approval | 1 |  |  |  |  |  |  |  |  |  |  |  |  |  |  |
+| 19 | Mørkt og lyst tema | merget | 1 |  |  | 1 |  |  |  | ✓ | 2 | 26 | 0.18 | 3 | 2.2 | 48.6 |  |
+| 32 | Flot, rent design i rød og hvid | merget | 2 |  | 3 | 2 |  |  |  |  | 5 | 33 | 0.34 | 5 | 2.2 | 0.4 |  |
+| 35 | DELETE BUTTON | lukket | 4 |  | 3 |  |  | 2 |  |  |  |  |  |  |  | 44.1 |  |
+| 36 | Knap til at nulstille filtre i sagsoversigten | merget | 2 |  | 1 | 1 |  | 2 |  | ✓ | 2 | 17 | 0.14 | 2 | 2.2 | 42.3 | send tilbage |
 
 Forklaring: `refine` = AI-specifikationer, `dine_svar` = dine kommentarer, `kørsler` = gange agenten er startet, `første_gang` = merget efter én kørsel, `til_resultat_min` = fra første start til første resultat, `idé_til_done_t` = timer fra issue til lukning. API-prisen er den pris, Claude Code melder; kørslerne betales af abonnementet. Opgaver med titel `[Test…]` er tests af selve fabrikken og tælles ikke med.

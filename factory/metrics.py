@@ -75,7 +75,9 @@ def main() -> None:
                 cost += float(m.group(3) or 0)
                 denied += int(m.group(4) or 0)
         first_start = next((ts(c["created_at"]) for c in cs if "<!-- factory:start -->" in c["body"]), None)
-        first_result = next((ts(c["created_at"]) for c in cs if re.search(r"<!-- factory:(done|question|stuck) -->", c["body"])), None)
+        # Første resultat EFTER første start (en Stuck fra før start, fx når runneren var nede, tæller ikke)
+        first_result = next((ts(c["created_at"]) for c in cs if re.search(r"<!-- factory:(done|question|stuck) -->", c["body"])
+                             and first_start and ts(c["created_at"]) >= first_start), None)
         starts = kinds.count("start")
         merged = bool(pr and pr["merged_at"])
         rows.append({

@@ -129,6 +129,25 @@ test('[AFKLARES] betyder ikke klar, selv om modellen siger ready', () => {
     json: { message: { content: JSON.stringify({ spec, questions: [], ready: true }) } } });
   assert.match(o.comment, /ikke endnu/);
 });
+test('tekniske spørgsmål (fil, komponent) fjernes, så mennesket ikke skal kende koden', () => {
+  const spec = SPEC.map((h) => `## ${h}\n${h === 'Område' ? 'app/ [AFKLARES: Hvilken fil og komponent?]' : h === 'Størrelse' ? 'L (lille)' : 'x'}`).join('\n\n');
+  const [o] = run(W.refine, 'Tjek svar', { nodes: { 'Byg prompt': { number: 5 } },
+    json: { message: { content: JSON.stringify({ spec, ready: false,
+      questions: ['Hvilken fil og komponent indeholder knappen?', 'Which component contains it?'] }) } } });
+  assert.doesNotMatch(o.comment, /Spørgsmål til dig|AFKLARES/);
+  assert.match(o.comment, /kodeagenten finder dem selv/);
+  assert.match(o.comment, /## Størrelse\nS \(lille\)/);
+  assert.match(o.comment, /✅ ja/);
+});
+test('spørgsmål om tekst og adfærd bevares', () => {
+  const spec = SPEC.map((h) => `## ${h}\n${h === 'Krav' ? 'Knappen hedder [AFKLARES: tekst]' : 'x'}`).join('\n\n');
+  const [o] = run(W.refine, 'Tjek svar', { nodes: { 'Byg prompt': { number: 5 } },
+    json: { message: { content: JSON.stringify({ spec, ready: false,
+      questions: ['Hvilken fil?', 'Skal der stå "Nulstil" eller "Ryd"?'] }) } } });
+  assert.match(o.comment, /1\. Skal der stå "Nulstil" eller "Ryd"\?/);
+  assert.doesNotMatch(o.comment, /Hvilken fil/);
+  assert.match(o.comment, /ikke endnu/);
+});
 
 console.log('Fabrik 2 – Start');
 const startNodes = (issues, comments = []) => ({ 'Hent åbne issues': data(issues), 'Hent kommentarer': data(comments) });
