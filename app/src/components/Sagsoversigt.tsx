@@ -1,15 +1,24 @@
-import { Fragment, useState } from "react";
+import { Fragment, useEffect, useState } from "react";
 import { Tjekliste } from "./Tjekliste";
+import { Udskrift } from "./Udskrift";
 import { togglePunkt } from "../data/tjekliste";
+import { indlaesTjekliste } from "../data/tjeklisteLager";
 import { SAGSTYPER, STATUSSER, type Byggesag } from "../data/sager";
 import { filtrerSager, formaterDeadline, sorterSager, TOMME_FILTRE, type FilterCriteria } from "../sagsoversigt";
 
 export function Sagsoversigt({ sager }: { sager: readonly Byggesag[] }) {
   const [criteria, setCriteria] = useState<FilterCriteria>({ ...TOMME_FILTRE });
   const [aabne, setAabne] = useState<ReadonlySet<string>>(new Set());
+  const [udskriftSag, setUdskriftSag] = useState<Byggesag | null>(null);
   const synlige = sorterSager(filtrerSager(sager, criteria));
+  useEffect(() => {
+    if (!udskriftSag) return;
+    window.print();
+    setUdskriftSag(null);
+  }, [udskriftSag]);
   return (
     <div>
+      {udskriftSag && <Udskrift sag={udskriftSag} afkrydsede={indlaesTjekliste(udskriftSag.id)} />}
       <div className="filtre">
         <label>
           Status{" "}
@@ -72,6 +81,9 @@ export function Sagsoversigt({ sager }: { sager: readonly Byggesag[] }) {
                         onClick={() => setAabne(togglePunkt(aabne, s.id))}
                       >
                         Tjekliste
+                      </button>{" "}
+                      <button className="knap" type="button" onClick={() => setUdskriftSag(s)}>
+                        Udskriv
                       </button>
                     </td>
                   </tr>
