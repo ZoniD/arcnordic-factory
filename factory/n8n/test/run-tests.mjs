@@ -135,8 +135,27 @@ test('tekniske spørgsmål (fil, komponent) fjernes, så mennesket ikke skal ken
     json: { message: { content: JSON.stringify({ spec, ready: false,
       questions: ['Hvilken fil og komponent indeholder knappen?', 'Which component contains it?'] }) } } });
   assert.doesNotMatch(o.comment, /Spørgsmål til dig|AFKLARES/);
-  assert.match(o.comment, /kodeagenten finder dem selv/);
+  assert.match(o.comment, /kodeagenten finder det selv i koden/);
   assert.match(o.comment, /## Størrelse\nS \(lille\)/);
+  assert.match(o.comment, /✅ ja/);
+});
+test('modellen får kun sine egne spørgsmål med, ikke sine gamle specifikationer', () => {
+  const ai = '<!-- factory:refine -->\n## 🤖 Forslag\n\n### Spørgsmål til dig\n1. Hvilken farve?\n\n---\n\n## Opgave\nGAMMEL SPEC';
+  const [o] = run(W.refine, 'Byg prompt', { nodes: { 'Find opgaver': { number: 7, title: 'T', body: 'B',
+    comments: [{ ai: true, body: ai }, { ai: false, body: 'Rød' }] } } });
+  const user = o.ollama.messages[1].content;
+  assert.match(user, /1\. Hvilken farve\?/);
+  assert.match(user, /Mennesket:\nRød/);
+  assert.doesNotMatch(user, /GAMMEL SPEC/);
+});
+test('sammensatte tekniske ord (knapkomponent, farvevariabel) fanges også (#43)', () => {
+  const spec = SPEC.map((h) => `## ${h}\n${h === 'Krav' ? 'Rød baggrund. [AFKLARES: Navn på farvevariablen for rød farve] [AFKLARES: Navn på eksisterende knapkomponent eller stil]' : 'x'}`).join('\n\n');
+  const [o] = run(W.refine, 'Tjek svar', { nodes: { 'Byg prompt': { number: 5 } },
+    json: { message: { content: JSON.stringify({ spec, ready: false, questions: [
+      'Hvad er navnet på farvevariablen for den røde farve, der bruges i appen?',
+      'Hvilken eksisterende knapkomponent eller stil bruges af de øvrige knapper i appen?'] }) } } });
+  assert.doesNotMatch(o.comment, /Spørgsmål til dig|AFKLARES/);
+  assert.match(o.comment, /kodeagenten finder det selv i koden/);
   assert.match(o.comment, /✅ ja/);
 });
 test('spørgsmål om tekst og adfærd bevares', () => {

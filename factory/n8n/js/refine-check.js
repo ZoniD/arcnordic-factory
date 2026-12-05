@@ -27,9 +27,10 @@ if (fejl) return { json: { number: n, label: 'Ideas',
 
 // Mennesket skal ikke kende koden. Spørgsmål om filer, komponenter og kode fjernes, og det samme gør
 // [AFKLARES] om dem. Kodeagenten kan se repoet og finder det selv.
-const TEKNISK = /\b(fil(?:en|er|navn\w*)?|files?|mappe\w*|folder|komponent\w*|component\w*|kode\w*|code|placering\w*|location|tsx?|jsx?|css|repo\w*)\b/i;
+// Ingen \b foran, så sammensatte ord som "knapkomponent" og "farvevariabel" også fanges.
+const TEKNISK = /(\bfil(?:en|er|erne|navn\w*|sti\w*)?\b|\bfiles?\b|mappe|folder|komponent|component|kode(?!agent)|\bcode\b|variab|\bklassen?\b|\bclass|css|tailwind|styled|stilark|styling[‑-]?system|stylingsystem|tsx|jsx|\brepo|placering|location)/i;
 const q = (Array.isArray(j.questions) ? j.questions.filter(Boolean) : []).filter((x) => !TEKNISK.test(x));
-spec = spec.replace(/\[AFKLARES:([^\]]*)\]/g, (m, s) => (TEKNISK.test(s) ? 'Filer: kodeagenten finder dem selv.' : m));
+spec = spec.replace(/\[AFKLARES:([^\]]*)\]/g, (m, s) => (TEKNISK.test(s) ? '(kodeagenten finder det selv i koden)' : m));
 // "L" betyder stor. gpt-oss skriver nogle gange "L (lille)".
 spec = spec.replace(/^(## Størrelse\s*\n\s*)L\s*\(lille\)/m, '$1S (lille)');
 const ready = !spec.includes('[AFKLARES') && q.length === 0 && (j.ready === true || q.length < (j.questions || []).length);
