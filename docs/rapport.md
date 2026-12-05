@@ -1,12 +1,12 @@
 <div class="forside">
-<div class="fs-fag">AI-Agenter · Efterår 2026 · Afsluttende projekt</div>
+<div class="fs-fag">AI-agenter og automatisering E26 · Afsluttende projekt</div>
 <div class="fs-titel">ARCnordic-fabrikken</div>
 <div class="fs-under">En lille softwarefabrik: fra GitHub-issue til gennemgået pull request</div>
 <div class="fs-streg"></div>
 <table class="fs-info">
 <tr><td>Navn</td><td>Deniz Bardakci</td></tr>
 <tr><td>E-mail</td><td>deba0001@stud.ek.dk</td></tr>
-<tr><td>Fag</td><td>AI-Agenter, efterår 2026</td></tr>
+<tr><td>Fag</td><td>AI-agenter og automatisering E26</td></tr>
 <tr><td>Uddannelse</td><td>Datamatiker, Erhvervsakademi København (EK)</td></tr>
 <tr><td>Repository</td><td>https://github.com/ZoniD/arcnordic-factory</td></tr>
 <tr><td>Afleveret</td><td>December 2026</td></tr>
