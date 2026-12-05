@@ -26,12 +26,13 @@ export function Tjekliste({ sagId }: { sagId: string }) {
       </ul>
       <button
         type="button"
+        className="knap"
         onClick={() => {
           rydTjekliste(sagId);
           setAfkrydsede(new Set());
         }}
       >
-        Ryd tjekliste
+        Nulstil tjekliste
       </button>
     </div>
   );
