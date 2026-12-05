@@ -27,9 +27,9 @@ a { color: #1a1a1a; text-decoration: none; }
 .fs-titel { font-size: 34pt; font-weight: 700; color: #1a1a1a; margin: 10px 0 6px; line-height: 1.1; }
 .fs-under { font-size: 15pt; color: #444; }
 .fs-streg { width: 70mm; height: 4px; background: #b3261e; margin: 22px 0 26px; }
-table.fs-info { width: auto; font-size: 11pt; border: 0; margin: 0; }
-table.fs-info td { border: 0; padding: 4px 22px 4px 0; }
-table.fs-info td:first-child { color: #777; }
+table.fs-info { width: 140mm; font-size: 11pt; border-collapse: collapse; margin: 0; }
+table.fs-info td { border: 1px solid #d9c4c3; padding: 7px 12px; }
+table.fs-info td:first-child { width: 34mm; background: #f7ecec; color: #8a1c15; font-weight: 600; }
 .forside + h1 { display: none; }
 </style></head><body><div id="c"></div>
 <script>
